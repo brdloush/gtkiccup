@@ -159,7 +159,21 @@
                                                                 :description "Later"}])))
 (println "   unchanged re-render keeps it:" (status-get-description (:widget sp3)))
 (assert (= "Later" (status-get-description (:widget sp3))) "the change path is broken")
+
+;; :group had the same first-frame bug: its ctor set only :title
+(defcfn group-get-description "adw_preferences_group_get_description" [:pointer] :string)
+(let [grp (:widget (reconcile root-spec ((:ctor adw/window)) nil
+                              (normalize [:group {:title "T" :description "D"}])))]
+  (println "   :group description at build:" (pr-str (group-get-description grp)))
+  (assert (= "D" (group-get-description grp)) ":group lost its description on the first frame"))
 (def spin (:widget (reconcile root-spec win nil (normalize [:spinner {:size 30}]))))
+;; and it holds one child: a loading page is a status page with a spinner in it.
+;; normalize used to refuse any child here ("cannot contain child widgets").
+(def sp4 (reconcile root-spec win nil (normalize [:status-page {:title "Loading"} [:spinner {}]])))
+(def sp4-kid (:widget (first (:children sp4))))
+(println "   :status-page child is" (type-name sp4-kid))
+(assert (= "AdwSpinner" (type-name sp4-kid)))
+(assert (not (g/null? (widget-parent sp4-kid))) "the child was never parented")
 (println "   :spinner is" (type-name spin))
 (assert (= "AdwSpinner" (type-name spin)))
 (println "ALL OK")

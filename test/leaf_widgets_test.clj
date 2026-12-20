@@ -1,6 +1,8 @@
 ;; The small leaf widgets a real UI is packed with: a separator, a ratio
-;; frame, a range, a menu button, the child-on-a-button the app's controls
-;; are made of, and a read-only text view. Each one is checked at build time and after a re-render.
+;; frame, a range, a menu button (and the popover it opens), the
+;; child-on-a-button the app's controls are made of, a text view (read-only,
+;; and as the multi-line editor), and a read-only entry. Each one is checked at
+;; build time and after a re-render.
 (require '[babashka.ffi :as ffi :refer [defcfn]]
          '[gtkiccup.core :as ui] '[gtkiccup.ffi :as g]
          ;; :picture comes from adw, and the frame's child is a real image
@@ -19,6 +21,7 @@
 (defcfn mb-icon "gtk_menu_button_get_icon_name" [:pointer] :string)
 (defcfn mb-frame "gtk_menu_button_get_has_frame" [:pointer] :int)
 (defcfn mb-child "gtk_menu_button_get_child" [:pointer] :pointer)
+(defcfn mb-popover "gtk_menu_button_get_popover" [:pointer] :pointer)
 (defcfn tv-editable "gtk_text_view_get_editable" [:pointer] :int)
 (defcfn tv-cursor "gtk_text_view_get_cursor_visible" [:pointer] :int)
 (defcfn tv-wrap "gtk_text_view_get_wrap_mode" [:pointer] :int)
@@ -26,6 +29,8 @@
 (defcfn tv-buffer "gtk_text_view_get_buffer" [:pointer] :pointer)
 (defcfn buffer-chars "gtk_text_buffer_get_char_count" [:pointer] :int)
 (defcfn vexpand-of "gtk_widget_get_vexpand" [:pointer] :int)
+(defcfn insert-at-cursor "gtk_text_buffer_insert_at_cursor" [:pointer :string :int] :void)
+(defcfn editable-of "gtk_editable_get_editable" [:pointer] :int)
 
 (g/gtk-init)
 (def normalize @#'ui/normalize)
@@ -79,6 +84,14 @@
 (println "   -> value" (value-of sc) "draw-value" (draw-of sc)
          "inverted" (inverted-of sc))
 
+;; :digits at build: the ctor used to skip it, so it landed only on a change
+(defcfn digits-of "gtk_scale_get_digits" [:pointer] :int)
+(let [d3 (:widget (reconcile root-spec (g/window-new) nil (normalize [:scale {:min 0 :max 10 :digits 3}])))
+      d0 (:widget (reconcile root-spec (g/window-new) nil (normalize [:scale {:min 0 :max 10}])))]
+  (println "   -> :digits 3 at build:" (digits-of d3) "| none (GTK derives it from the step):" (digits-of d0))
+  (assert (= 3 (digits-of d3)) ":digits was dropped at build")
+  (assert (= 0 (digits-of d0)) "without :digits GTK keeps its own"))
+
 (println "4) the value is only written when it really differs")
 ;; a value pushed while the user drags is what makes a slider fight back, so
 ;; the write is guarded: here the same value arrives twice and the slider does
@@ -100,6 +113,15 @@
 (assert (< (Math/abs (- (first @seen) 33.0)) 1e-6) (str "handler saw " (first @seen)))
 (println "   -> handler saw" (first @seen))
 
+;; the orientation is the constructor's first argument. The binding used to
+;; leave it out, so GTK took a garbage int and warned "((GtkOrientation)
+;; -468155208) is invalid" on every new scale; a set-orientation right after
+;; hid the damage, so the warning was the only sign.
+(def vs (reconcile root-spec win nil (normalize [:scale {:orientation :vertical :min 0 :max 5}])))
+(assert (= 1 (orient-of (:widget vs))) "a vertical scale is born vertical")
+(assert (= 0 (orient-of sc)) "the default is horizontal")
+(println "   -> born vertical when asked; horizontal by default")
+
 (println "6) :menu-button shows an icon, a label, or a child")
 (def t7 (reconcile root-spec win t6
                    (normalize [:vbox {}
@@ -114,9 +136,22 @@
 (assert (not (g/null? (mb-child mb))) "the child did not go in")
 (assert (= "GtkLabel" (type-name (mb-child mb))))
 (println "   -> icon, label and child all read back")
+;; A GtkPopover child is what the button opens, not what it shows: set as the
+;; content, an emoji chooser drew nothing, hid the icon, and nothing opened.
+(def t9b (reconcile root-spec win t9
+                    (normalize [:vbox {} [:menu-button {:icon "face-smile-symbolic"}
+                                          [:emoji-chooser {}]]])))
+(def chooser (:widget (node t9b 0 0)))
+(assert (= "GtkEmojiChooser" (type-name chooser)))
+(assert (= (ffi/address chooser) (ffi/address (mb-popover mb))) "the chooser is the popover")
+(assert (g/null? (mb-child mb)) "a popover is not the button's content")
+(assert (= "face-smile-symbolic" (mb-icon mb)) "the icon stays")
+(def t9c (reconcile root-spec win t9b (normalize [:vbox {} [:menu-button {:icon "face-smile-symbolic"}]])))
+(assert (g/null? (mb-popover mb)) "dropping the child removes the popover")
+(println "   -> a popover child is opened by the button, not drawn in it")
 
 (println "7) :button takes a child too")
-(def t10 (reconcile root-spec win t9
+(def t10 (reconcile root-spec win t9c
                     (normalize [:vbox {} [:button {:has-frame false}
                                          [:hbox {} [:label "go"]]]])))
 (def b (:widget (node t10 0)))
@@ -163,6 +198,42 @@
 (assert (= 2 (tv-justify tv)) ":justify :center is reactive")
 (assert (= 19 (buffer-chars (tv-buffer tv))) "new text replaced the old")
 (println "   ->" (type-name tv) "wrap" (tv-wrap tv) "chars" (buffer-chars (tv-buffer tv)))
+
+(println "10) :editable makes a :text-view the multi-line editor, with :on-change")
+;; The text and the "changed" signal live on the view's GtkTextBuffer, so the
+;; handler is connected there. The text a user types comes back as :text on
+;; the next render; rewriting the buffer then would throw the caret out.
+(def typed (atom []))
+(def t15 (reconcile root-spec win t14
+                    (normalize [:vbox {} [:text-view {:editable true :text "ab"
+                                                      :on-change (fn [s] (swap! typed conj s))}]])))
+(assert (= tv (:widget (node t15 0))) "patched, not rebuilt")
+(assert (= 1 (tv-editable tv)) "editable")
+(assert (= 1 (tv-cursor tv)) "a caret to type at")
+(reset! typed [])
+(insert-at-cursor (tv-buffer tv) "X" -1)
+(def now (last @typed))
+(assert (= 3 (count now)) (str ":on-change delivered the whole text, got " (pr-str now)))
+(assert (= #{\a \b \X} (set now)) "the typed char is in it")
+(def t16 (reconcile root-spec win t15
+                    (normalize [:vbox {} [:text-view {:editable true :text now
+                                                      :on-change (fn [s] (swap! typed conj s))}]])))
+(assert (= 1 (count @typed)) "the typed text coming back did not rewrite the buffer")
+(def t17 (reconcile root-spec win t16 (normalize [:vbox {} [:text-view {:text now}]])))
+(assert (= 0 (tv-editable tv)) "dropping :editable makes it display text again")
+(assert (= 0 (tv-cursor tv)) "and the caret goes")
+(println "   -> typed" (pr-str now) "came back through :on-change; no rewrite on the echo")
+
+(println "11) :entry :editable false refuses typing, but keeps the text")
+(def t18 (reconcile root-spec win t17
+                    (normalize [:vbox {} [:entry {:value "read me" :editable false}]])))
+(def en (:widget (node t18 0)))
+(assert (= "GtkEntry" (type-name en)))
+(assert (= 0 (editable-of en)) "read-only at build")
+(def t19 (reconcile root-spec win t18 (normalize [:vbox {} [:entry {:value "read me"}]])))
+(assert (= en (:widget (node t19 0))) "patched, not rebuilt")
+(assert (= 1 (editable-of en)) "dropping :editable restores typing")
+(println "   -> editable 0, then 1 once the prop goes")
 
 (g/window-destroy win)
 (println "ALL OK")

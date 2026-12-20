@@ -7,16 +7,16 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 427 | `defcfn` bindings for the GTK4/GObject symbols the library uses |
+| `src/gtkiccup/ffi.clj` | 742 | `defcfn` bindings for the GTK4/GObject symbols the library uses |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 720 | the tag and signal tables, and the props every widget takes |
-| `src/gtkiccup/hiccup.clj` | 414 | validation, text children, splicing, and the translation into Replicant's hiccup |
-| `src/gtkiccup/renderer.clj` | 399 | Replicant's `IRender` protocol, for GTK |
-| `src/gtkiccup/core.clj` | 328 | the window, the main loop, the GTK thread, the public API |
+| `src/gtkiccup/widgets.clj` | 1926 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/hiccup.clj` | 419 | validation, text children, splicing, and the translation into Replicant's hiccup |
+| `src/gtkiccup/renderer.clj` | 401 | Replicant's `IRender` protocol, for GTK |
+| `src/gtkiccup/core.clj` | 330 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 139 | named widget references, kept live by the renderer |
-| `src/gtkiccup/alias.clj` | 138 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the attrs change |
-| `src/gtkiccup/dev.clj` | 260 | dev-only: var watches, auto-refresh, file watching, screenshots |
-| `src/gtkiccup/adw.clj` | 656 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 37 tags in total. Core does not know it exists |
+| `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
+| `src/gtkiccup/dev.clj` | 264 | dev-only: var watches, auto-refresh, file watching, screenshots |
+| `src/gtkiccup/adw.clj` | 671 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 74 tags in total. Core does not know it exists |
 
 An app's own strings are its own business, so translation is not in `src/`.
 `examples/i18n.clj` is the whole mechanism -- a dictionary per language, `t`,
@@ -42,16 +42,17 @@ page emit it as *data* -- `[:bt/track-row {:album a :track t :playing? p}]`.
 `normalize` recognises a registered qualified keyword and passes the node
 through untouched (a cache key, not a widget yet); `->replicant` emits it
 verbatim; and **Replicant expands it lazily inside `reconcile`** -- its
-`unchanged?` compares the stored alias node against the incoming one, and only
-when the attrs differ does it call the registered fn. A hit expands nothing and
-walks nothing: the whole subtree short-circuits on identity. This is the
-upstream mechanism (no fork, no patch of Replicant); the cache *is* Replicant's
-own vdom, so it needs no separate LRU.
+`unchanged?` compares the stored alias node against the incoming one with `=`,
+and only when they differ -- in the attrs, or in the children -- does it call
+the registered fn. A hit expands nothing and walks nothing: the whole subtree
+short-circuits on that `=`. This is the upstream mechanism (no fork, no patch
+of Replicant); the cache *is* Replicant's own vdom, so it needs no separate LRU.
 
 Two rules keep it honest, both inherited from Replicant's diff:
 
-- **The attrs map is the cache key AND the expansion's whole input.** The
-  expansion reads nothing but its `attrs`/`children`, and those must be plain
+- **The attrs map (with any children) is the cache key AND the expansion's
+  whole input.** The expansion reads nothing but its `attrs`/`children`, and
+  those must be plain
   `=`-comparable data (maps, vectors, keywords, numbers, strings, data handlers
   like `[:bt/play {:id 7}]`). A fresh CLOSURE in an attr re-keys every render
   (the expansion never hits) -- that is why handlers are data, not closures
@@ -59,9 +60,12 @@ Two rules keep it honest, both inherited from Replicant's diff:
   expansion reads from live state goes stale, because a state move that does
   not change an attr never re-expands; so the *page* (which runs every render)
   reads live values and passes them in as attrs.
-- **Near-static config** rides `:replicant/alias-data` (the `:alias-data` run
-  opt), merged into every expansion's attrs by Replicant. It is NOT for live
-  state: changing it invalidates every alias expansion.
+- **Static config** rides `:replicant/alias-data` (the `:alias-data` run opt),
+  merged into every expansion's attrs by Replicant. It is NOT for live state.
+  It is fixed for the life of a `run`, and it is not part of the cache key:
+  Replicant compares only the node, so an expansion keeps the alias-data it
+  saw when it last ran. Handed a new `:alias-data`, `reconcile` re-expands
+  nothing; only the nodes that change for their own reasons see it.
 
 Lifecycle hooks are fine inside an alias body: expansion runs *inside*
 `reconcile`, under the renderer's current `*defer-hook*`, so a cached-in-vdom
@@ -78,14 +82,16 @@ the targeted re-expansion, single-fire hooks, and the error path.
 (body/prep/marker/node-emitter per component, an emit-`[fn args]` ritual whose
 silent no-op only a mutation test caught) is superseded by aliases and was
 deleted in goal 11: `h/memoized`, `node-has-hooks?` and the component memo-cache
-are gone from `gtkiccup.hiccup`. Unchanged subtrees now short-circuit on
-`identical?` at the Replicant level, so nothing is re-diffed. Do not adopt the
-old pattern for new components.
+are gone from `gtkiccup.hiccup`. Unchanged subtrees now short-circuit on `=`
+at the Replicant level, so nothing is re-diffed. Do not adopt the old pattern
+for new components.
 
 Handlers written as data (`{:on-click [:thing/do 3]}`) are cached by
 `[prop data]` so two renders produce identical handler values and the diff sees
-no churn; that cache (the one cache left in hiccup) is bounded by the same
-**estimated-bytes budget**, as its keys retain the data.
+no churn (a fn is `=` only to itself); that cache (the one cache left in
+hiccup) is an LRU bounded by an **estimated-bytes budget**, as its keys retain
+the data: `memo-budget-bytes`, 16 MB unless `GTKICCUP_MEMO_BUDGET_KB` says
+otherwise, and at most `memo-cache-max` (4000) entries.
 `test/memo_test.clj` asserts the data-handler identity/dispatch and that plain
 fn components re-run every render (no component cache);
 `test/memo_budget_test.clj` the bound (and that the hot set is never evicted).
@@ -115,11 +121,13 @@ GTK is not the DOM, and four differences shaped the renderer:
   rather than act: `set-attribute` and `remove-attribute` write into the
   element's `:props` and note the change, and the child-list operations edit a
   mirror. Once the diff is done, each touched widget gets all its changed props
-  at once, then each touched container is brought in line, then lifecycle hooks
-  run. Live does not work: on a tag change Replicant inserts the new child
-  before removing the old one, which empties a GTK container that holds one
-  child. And a spec's `:apply` reads its siblings -- a carousel's `:page` must
-  see this render's `:animate`.
+  at once, then each touched container is brought in line, then each widget
+  that just landed runs its spec's `:after-children`, then the removed widgets
+  are unref'd, then lifecycle hooks run -- so a hook sees a list box that has
+  already selected its `:selected` row. Live does not work: on a tag
+  change Replicant inserts the new child before removing the old one, which
+  empties a GTK container that holds one child. And a spec's `:apply` reads its
+  siblings -- a carousel's `:page` must see this render's `:animate`.
 
   Two operations do touch GTK during the diff, both because waiting gains
   nothing: `add-class`/`remove-class` call `widget-add/remove-css-class`
@@ -166,34 +174,49 @@ handler out of a holder atom. Re-renders just `reset!` the holder:
   (ffi/callback (ffi/global-arena) free-notify! [:pointer :pointer] :void))
 
 (defn connect! [widget prop holder]
-  (let [{:keys [signal invoke argtypes rettype controller attach]
-         :or   {argtypes [:pointer :pointer] rettype :void}} (@signals prop)
+  (let [sig      (@signals prop)
+        {:keys [signal invoke argtypes rettype controller attach]
+         :or   {argtypes [:pointer :pointer] rettype :void}} sig
+        ;; :signal and :argtypes may be (fn [widget] ...) when the wiring
+        ;; depends on the widget's actual GType -- :on-selected serves both
+        ;; GtkListBox and GtkFlowBox from one prop.
+        signal   (if (fn? signal) (signal widget) signal)
+        argtypes (if (fn? argtypes) (argtypes widget) argtypes)
         void?   (= :void rettype)
-        target  (if controller (controller) widget)
-        ;; "returned nothing" means not handled, which for an :int signal
-        ;; (key-pressed) is 0 -- nil marshals as a real non-zero pointer
-        ->ret   (fn [v] (cond void? nil (number? v) v v 1 :else 0))
-        arena   (ffi/shared-arena)
-        cb      (ffi/callback arena
-                              (fn [& args]
-                                ;; never let an exception cross back into C
-                                (try
-                                  (->ret (when-let [f @holder]
-                                           (invoke f widget (vec args))))
-                                  (catch Throwable t
-                                    (report! (str prop " handler failed") t)
-                                    (->ret nil))))
-                              argtypes rettype)]
-    ;; register before connecting, so a teardown racing the connect still finds
-    ;; it; user_data = cb, so the destroy-notify locates this exact connection
+        target  (cond controller (controller)
+                      (:target sig) ((:target sig) widget)
+                      :else widget)
+        ;; a handler that returns nothing means "not handled", which for a
+        ;; :rettype :int signal like key-pressed has to be 0, not nil
+        ->ret   (fn [v] (cond void?      nil
+                              (number? v) v
+                              v           1
+                              :else       0))
+        arena (ffi/shared-arena)
+        cb (ffi/callback arena
+                         (fn [& args]
+                           ;; never let an exception cross back into C
+                           (try
+                             (->ret (when-let [f @holder]
+                                      (invoke f widget (vec args))))
+                             (catch Throwable t
+                               (report! (str prop " handler failed") t)
+                               (->ret nil))))
+                         argtypes rettype)]
+    ;; Register before connecting so a teardown fired during connect still finds
+    ;; it. user_data = cb lets free-notify locate this exact connection.
     (swap! arena->cb assoc cb arena)
     (g/signal-connect-data target signal cb cb free-notify 0)
-    ;; controller signals (the keyboard) need a capture-phase controller added
-    ;; to the toplevel, not to the widget itself -- recorded for disconnect
     (when controller
-      (g/event-controller-set-phase target (:capture g/phase))
-      (g/widget-add-controller (if (= :window attach) (:window @current) widget)
-                               target))
+      ;; :window because key events go to the toplevel; a controller on a
+      ;; widget that never takes focus would never fire
+      (let [host (if (= :window attach) (:window @current) widget)]
+        ;; Capture, not the default bubble. In the bubble phase the focused
+        ;; widget sees the key first, so a focused button would swallow space
+        ;; and activate itself -- which in a typing test restarts the whole run.
+        (g/event-controller-set-phase target (:capture g/phase))
+        (g/widget-add-controller host target)
+        (swap! controllers conj {:prop prop :controller target :host host})))
     target))
 ```
 
@@ -213,9 +236,10 @@ A widget can also *gain* a handler in a later render -- you add an `:on-click` t
 a button that is already on screen. There was no holder for it, so nothing was
 ever connected and that button stayed dead for as long as it lived. The fix is
 in the diff, not in a sync pass: `rp/set-event-handler` makes the holder and,
-if the widget is already built, connects it on the spot. Handlers attached at
-creation connect in the same `connect!` call the widget's own props get, so
-there is no second route through the main loop to keep in mind.
+if the widget is already built, connects it on the spot. Handlers that are
+there when the widget is built are connected by the construction itself, right
+after it applies the widget's props, through the same `connect!`. So there is
+no second route through the main loop to keep in mind.
 
 `test/signals_test.clj` covers the stale case: it clicks, re-renders, then clicks
 a handler that captured the old value and checks it sees the new one.
@@ -236,15 +260,18 @@ Babashka has no GTK main loop to hand over to, so `run` drives it:
 
 The interesting part is the blocking call. Because the loop has to check a dirty
 flag that other threads set, the obvious design is to poll -- and it did, every
-8ms, which cost **2.8% of a core doing nothing**. Now it blocks, and everything
-that dirties the UI also calls `g_main_context_wakeup`:
+8ms, which cost **2.8% of a core doing nothing** when first measured on a
+desktop (re-measured in the headless cage: 1.4 to 1.6%). Now it blocks, and
+everything that dirties the UI also calls `g_main_context_wakeup`:
 
 ```clojure
-(r/set-invalidate! #(do (vreset! dirty true) (wake!)))
+(ra/set-invalidate! #(do (vreset! dirty true) (wake!)))
 ```
 
-An idle window now measures **0.00%**. `close!` wakes the loop the same way, or
-it would sit blocked forever waiting for an event that is not coming.
+An idle window now measures **0.00%**: over 60 idle seconds the loop's thread
+used no CPU tick at all, and a `swap!` from another thread re-rendered within
+2ms. `close!` wakes the loop the same way, or it would sit blocked forever
+waiting for an event that is not coming.
 
 The second drain is bounded so a busy source cannot starve rendering.
 
@@ -291,18 +318,26 @@ the core tags -- along with window types, signals and a stylesheet, from outside
 | --- | --- |
 | `widgets` / `signals` are atoms | `register-widget!` and `register-signal!` add tags and events from another namespace |
 | signals carry `:argtypes` / `:rettype` | not every signal is `(instance, data) -> void`. A key handler is five arguments and returns whether it consumed the event |
-| signals carry `:controller` / `:attach` | input arrives through a `GtkEventController`, which you connect to and then add to a widget -- `:attach :window` puts it on the toplevel, in the **capture** phase so a focused widget cannot swallow the key first |
+| signals carry `:controller` / `:attach` | input arrives through a `GtkEventController`, which you connect to and then add to a widget -- `:attach :window` puts it on the toplevel. Every controller is added in the **capture** phase, so a focused widget cannot swallow the key first |
+| signals carry `:target`, and a `:signal` / `:argtypes` may be a fn | `:target` `(fn [widget] ptr)` connects on a helper object the widget owns -- a scrollbar's `value-changed` is on its adjustment. A fn `:signal` / `:argtypes` is called with the widget, so one prop can serve two GTypes -- `:on-selected` for a list box and a flow box |
 | `run` takes `:css` | installed right after `gtk_init`, before the first render. CSS from `:on-ready` is too late for anything the first render measured: a GtkLabel asked for its Pango layout then keeps it, default font and all, until its text changes -- and in a chromeless window nothing restyles the window later to rescue it |
 | `run` takes `:on-render` | called after *every* render, once the widgets carry this frame's props. Too early to measure anything on the first render: nothing is laid out yet |
-| `run` takes `:on-layout` | called after every frame GTK paints, from the window frame clock's `after-paint` signal -- the first point where sizes and positions are real, the first frame included. Fires only when something paints, so an idle window does not spin: measured 0 to 15 calls in a quiet second here, against the ~60/s a self-feeding repaint loop would give. It is not a guarantee of *zero* extra frames -- a pointer crossing the window or the desktop repainting next door costs a frame or two -- so the honest statement is that nothing wakes it on a timer |
+| `run` takes `:on-layout` | called after every frame GTK paints, from the window frame clock's `after-paint` signal -- the first point where sizes and positions are real, the first frame included. Fires only when something paints, so an idle window does not spin: measured 0 calls in a quiet second in the headless cage, against 60 a second from a self-feeding one that queues a redraw (`test/extension_test.clj` has seen up to 15 in a quiet second on a busy desktop). It is not a guarantee of *zero* extra frames -- a pointer crossing the window or the desktop repainting next door costs a frame or two -- so the honest statement is that nothing wakes it on a timer |
 | `run` takes `:app-id` / `:app-name` | the process identity a compositor matches against a `.desktop` file -- set before `gtk_init`, because afterwards it does nothing |
 | specs carry `:after-children` | for a container whose props refer to its children. A carousel's initial `:page` is ignored otherwise, because `:apply` runs before the children exist. Even then it is too early: `adw_carousel_scroll_to` does nothing while the carousel has no size, so the carousel waits with `each-frame-until!` for the first frame that has one. On the desktop the first layout often came soon enough to hide this; a headless compositor lays out later every time |
 | `:ref` names are live | the renderer registers a widget's `:ref` name when it builds the widget and drops it on release, so another node can name a sibling instead of pointing at it -- `:view-switcher`'s `:stack` is resolved in `:apply` and again in `:after-children`, because the stack may be built late |
-| `:append` / `:remove` get the child's props | lets a container read a `:slot` prop and put the child somewhere specific |
+| `:append` gets the child's props, `:remove` its slot | lets a container read a `:slot` prop and put the child somewhere specific. `:remove` gets `{:slot s}`, the slot the child was appended to -- not its current props, see [Slots are remembered](#rendering) |
 | specs may carry `:insert-after` | `(fn [parent child sibling-or-nil props])`: a positional insert, so a keyed move is one call. Without it, an insert in the middle re-appends the children that follow it, which is right but more work |
 | `run`'s `:window` option | `{:ctor f :set-content f}`. `AdwWindow` has no titlebar of its own, which is what makes an Adw header bar sit flush |
-| `run`'s `:on-ready` | `(f window root-node)`, once, after `gtk_init` and the first render. For installing CSS (needs a display) or keeping a pointer to a widget you just built |
+| `run`'s `:on-ready` | `(f window root-node)`, once, after `gtk_init` and the first render, before the window is presented. For keeping a pointer to a widget you just built. CSS belongs in `:css`: from here it is too late for the first render |
 | `load-css!` | installs a `GtkCssProvider` for the display, so `:class` attaches to something |
 | `wake!` in the main loop | not an API, but what makes a blocking loop possible |
 
-`test/extension_test.clj` covers all of them.
+`test/extension_test.clj` covers `register-widget!`, the props `:append` and
+`:remove` get, the `:window` option, `load-css!`, `:on-ready`, `:app-id` /
+`:app-name`, `:on-render`, `:on-layout` and `:css`. The rest are covered where
+they are used: `:argtypes` / `:rettype` and `:controller` / `:attach` by
+`test/input_test.clj` (`:on-key`), `:after-children` by `test/motion_test.clj`
+(the carousel) and `test/gallery_lists_test.clj` (`:selected`), `:ref` by
+`test/refs_test.clj` and `test/view_switcher_test.clj`, and `:insert-after` by
+`test/keyed_test.clj`.

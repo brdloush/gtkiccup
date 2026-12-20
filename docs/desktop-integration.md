@@ -50,6 +50,11 @@ bb install-desktop      # one .desktop file + one icon per app, in ~/.local/shar
 bb uninstall-desktop    # removes exactly what it wrote, nothing else
 ```
 
+The list is `apps` in `examples/desktop.clj`, and it holds three: weather,
+monitor and deck. `bb bmi` and `bb gallery` set an app_id too
+(`cz.brdloush.BbBmi`, `gtkiccup.gallery`), but they have no entry and no icon
+yet, so the switcher shows them with the generic one.
+
 If an icon does not appear straight away, GNOME has not rescanned the
 applications directory yet. It picks new entries up on its own, but not always
 instantly -- and an app added to the list after a previous install needs

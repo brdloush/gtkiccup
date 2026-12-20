@@ -13,18 +13,55 @@ takes the common props below. `gtkiccup.adw` adds more -- see
 | `:label` | `:label` `:markup` `:wrap` `:wrap-mode` `:natural-wrap` `:lines` `:ellipsize` `:xalign` `:yalign` `:justify` `:selectable` `:width-chars` `:max-width-chars` | -- | text only |
 | `:button` | `:label` `:icon` `:has-frame` (default true) | `:on-click` | text, or one child -- and once a child is set, GTK stops showing `:label` |
 | `:check` | `:label` `:active` | `:on-toggle` | text only |
-| `:entry` | `:value` `:placeholder` | `:on-change` `:on-activate` | text only |
-| `:text-view` | `:text`, `:wrap-mode` (default `:word`), `:justify`, `:margin` (also sets the left and right text margins, at build only) | -- | text only |
+| `:entry` | `:value` `:placeholder` `:editable` (default true; false keeps the text selectable but refuses typing) | `:on-change` `:on-activate` | text only |
+| `:text-view` | `:text`, `:editable` (default false: display text, no caret), `:wrap-mode` (default `:word`), `:justify`, `:margin` (also sets the left and right text margins, at build only) | `:on-change` -- the whole text, from the view's `GtkTextBuffer` | text only. With `:editable true` it is the multi-line editor; `:text` is written only when it differs from the buffer, so the typed text coming back does not move the caret |
 | `:bin` | -- | -- | one child, given the whole allocation |
-| `:clamp` | `:max` width (default -1, i.e. unset; `gtkiccup.adw`'s swap sets 600) | -- | one child, centred, and in plain GTK4 it is a centred `GtkBox` rather than a `GtkClamp`: `:max` becomes a size *request*, so a clamp is also why a window cannot be dragged narrower than that. `:min` is read by nobody here -- it belongs to `AdwClamp` -- and it is applied once, at construction, so raising `:max` on a re-render does nothing until the widget is rebuilt. `test/clamp_test.clj` |
-| `:overlay` | -- | -- | one child, plus any number with `:slot :over` floating on top |
+| `:clamp` | `:max` width (default -1, i.e. unset; `gtkiccup.adw`'s swap sets 600) | -- | one child, centred, and in plain GTK4 it is a centred `GtkBox` rather than a `GtkClamp`: `:max` becomes a size *request*, so a clamp is also why a window cannot be dragged narrower than that. `:min` is read by nobody -- not here, and not by `gtkiccup.adw`'s `AdwClamp`, which has no minimum. `:max` is applied once, at construction, so raising it on a re-render does nothing until the widget is rebuilt. `test/clamp_test.clj` |
+| `:overlay` | -- | -- | one child, plus any number with `:slot :over` floating on top, placed by their `:halign`/`:valign` and margins; a changed align moves them. `test/overlay_test.clj` |
 | `:icon` | `:icon` (theme name), `:file` (a path, SVG included) or `:texture` (a path to a bitmap, loaded as pixels), `:size` (default -1, GTK's own choice) | -- | text: the icon name itself, so `[:icon "gtk-ok"]` |
-| `:scrolled` | `:hscroll` `:vscroll`: `:never` `:automatic` `:always` `:external` (default never/automatic). Cap its height with CSS `max-height`. `:wheel-scroll`: `true` (both axes) `:vertical` `:horizontal` `:both` | -- | one child |
+| `:scrolled` | `:hscroll` `:vscroll`: `:never` `:automatic` `:always` `:external` (default never/automatic). Size it with CSS `min-height` or `:height`; GTK's CSS has no `max-height` (the parser rejects it). `:wheel-scroll`: `true` (both axes) `:vertical` `:horizontal` `:both`. All three are read at construction only | -- | one child |
 | `:center-box` | -- | -- | children with `:slot :start` / `:end` at the sides, anything else centred; one widget per slot |
-| `:separator` | `:orientation` -- `:vertical` draws it across, anything else draws it across horizontally, so a typo reads as `:horizontal` rather than failing | -- | -- |
-| `:scale` | `:min` `:max` `:step` `:value` `:draw-value` `:digits` (default 1) `:inverted` `:orientation` | `:on-change-value` | -- |
-| `:aspect-frame` | `:ratio` (1.0 = square), `:obey-child` | -- | one child |
-| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary` | -- | one child, or a menu / popover to open |
+| `:separator` | `:orientation` -- `:vertical` makes it a vertical line, anything else a horizontal one, so a typo reads as `:horizontal` rather than failing | -- | -- |
+| `:scale` | `:min` `:max` `:step` `:value` `:draw-value` `:digits` (default: GTK derives it from `:step`, so 0 for the default step of 1) `:inverted` `:orientation` | `:on-change-value` | -- |
+| `:aspect-frame` | `:ratio` (1.0 = square), `:obey-child` (default true), `:xalign` `:yalign` (default 0.5, read at construction only) | -- | one child |
+| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary` | -- | one child: a `GtkPopover` (an `:emoji-chooser`, say) becomes the popover the button opens; anything else is the button's content, and replaces the icon or label |
+| `:box` | `:orientation` (default `:horizontal`), `:spacing` (default 0), `:homogeneous` | -- | any number. The same widget as `:hbox`/`:vbox` with the orientation as data |
+| `:frame` | `:label` (a string in the top border; nil or absent means none) | -- | one child |
+| `:grid` | `:row-spacing` `:column-spacing` `:row-homogeneous` `:column-homogeneous` | -- | children carry their cell: `:column` `:row` `:column-span` `:row-span` (defaults 0/0/1/1), read when appended -- see [limitations](limitations.md). `test/gallery_containers_test.clj` |
+| `:fixed` | -- | -- | children carry `:x` `:y` in pixels, also read at append only |
+| `:paned` | `:orientation` `:position` (pixels; -1 = natural) `:wide-handle` | `:on-position` | two children; `:slot :end` picks the far side |
+| `:expander` | `:label` `:expanded` | `:on-expanded` | one child |
+| `:viewport` | `:scroll-to-focus` (default true) | -- | one child, usually inside a `:scrolled` |
+| `:scrollbar` | `:orientation` `:min` `:max` `:value` -- GTK creates the adjustment at 0..0, so `:min`/`:max` (default 0/100) name the range a `:value` can live in | `:on-value-changed` | -- |
+| `:list-box` | `:selection-mode` (`:none` `:single` `:browse` `:multiple`, default `:single`), `:show-separators` (default true), `:selected` -- a row index, or nil/absent for none. Applied at build and on change; if the same render both re-adds children and moves `:selected`, see [limitations](limitations.md) | `:on-selected` -- the new row index, nil when nothing is selected | `:list-box-row` children. `test/gallery_lists_test.clj` |
+| `:list-box-row` | `:selectable` (default true), `:activatable` (default true) | -- | one child. A bare widget is auto-wrapped, but only a real row can carry these props |
+| `:flow-box` | `:selection-mode` (default `:single`), `:selected` -- one index or a vector of indices (with `:multiple`), `:min-children-per-line` (default 0), `:max-children-per-line` (default 7 -- GTK's own), `:row-spacing` `:column-spacing` (default 0), `:homogeneous` | `:on-selected` -- the index, or the vector of indices in `:multiple` mode | children flow into columns, each auto-wrapped in a `:flow-box-child` |
+| `:flow-box-child` | -- | -- | one child. Needed when the cell itself carries props |
+| `:stack` | `:transition-type` (`:none` `:crossfade` `:slide-right` `:slide-left` `:slide-up` `:slide-down` `:slide-left-right` `:slide-up-down`; default `:none`, and any other keyword falls back to `:none`), `:transition-duration` (ms, default 200), `:hhomogeneous` `:vhomogeneous` (default true), `:visible-child` -- the page's name; an unknown name is skipped, not an error | `:on-switch` -- the new visible name | children are pages by their `:name`; `:title`/`:icon` (read at append -- see [limitations](limitations.md)). `test/gallery_stack_test.clj` |
+| `:stack-page` | -- | -- | any number of children; the content holder for one `:stack` page (`:name`/`:title`/`:icon` live on this element's props, read by the stack) |
+| `:stack-switcher` | `:stack` -- the stack's `:ref` name (see [refs](api.md#gtkiccuprefs)), or a kept pointer | -- | --. A row of pills; binding is retried after the children are in, so order in the tree is free |
+| `:stack-sidebar` | `:stack` -- same reference rule | -- | --. The list beside the stack |
+| `:notebook` | `:tab-pos` (`:top` `:bottom` `:left` `:right`, default `:top`), `:page` -- index of the visible tab; out-of-range values are ignored by GTK | `:on-switch-page` -- the new page index | children are tabs by their `:tab-label` |
+| `:notebook-page` | -- | -- | any number of children; the content holder for one tab (`:tab-label` lives here, read at append) |
+| `:toggle` | `:label` `:active` `:icon` `:has-frame` (default true) | `:on-toggle` | text only; a `GtkToggleButton` -- press stays down (`:check` is the checkbox form) |
+| `:switch` | `:active` | `:on-toggle` | the slider; pair it with a `:label` sibling, the switch shows no text |
+| `:scale-button` | `:min` `:max` `:step` `:value` `:icons` | `:on-value-changed` | the popup-slider button; `:icons` is a vector of icon names (a zero `:step` is coerced to 1, GTK asserts on it); `:on-value-changed` gets the double |
+| `:action-bar` | `:revealed` | -- | children pick their slot with `:slot` (`:start` default, `:center`, `:end`) |
+| `:window-controls` | `:side` `:decoration-layout` | -- | the min/max/close cluster; `:side` `:start`/`:end`, `:decoration-layout` like `"close:"` |
+| `:window-handle` | -- | -- | exactly one child; makes it drag/resize the window (client-side decorations) |
+| `:progress-bar` | `:fraction` `:text` `:show-text` | -- | `:fraction` is 0.0--1.0; the `:text` caption shows only with `:show-text` |
+| `:link` | `:uri` `:label` `:visited` | -- | a button that opens a URI, and shows it when there is no `:label`; the label is the button's own `label` property (this GTK's `new_with_label` C form takes uri first, so a label-only call reads back garbage through the FFI) |
+| `:password-entry` | `:value` `:placeholder` `:editable` `:show-peek-icon` | `:on-change` `:on-activate` | the secret field; `:show-peek-icon` toggles the eye that reveals the text |
+| `:search-entry` | `:value` `:placeholder` `:editable` | `:on-change` `:on-activate` `:on-search-changed` | the magnifier entry; `:on-search-changed` delivers the live text once typing pauses (GTK's `search-delay`, 150 ms), and at once when the text is cleared |
+| `:editable-label` | `:value` `:editable` `:editing` | `:on-editing` | the label that becomes an entry where it is; `:editing true` enters the mode, leaving commits the text |
+| `:inscription` | `:text` `:min-chars` `:nat-chars` `:nat-lines` `:text-overflow` `:wrap-mode` `:xalign` | -- | the fill-the-space text: rewraps on every allocation, so a narrow one grows taller; `:text-overflow` `:clip`/`:ellipsize-start`/`:ellipsize-middle`/`:ellipsize-end` |
+| `:spin-button` | `:min` `:max` `:step` `:value` `:digits` `:numeric` `:wrap` | `:on-value-changed` | the number entry; with `:digits 0` the handler gets an integer, otherwise the double. Without `:digits`, GTK derives it from `:step`: 0 for the default step of 1, but 1 for a step of 0.5; bounds changes keep a value in range (GTK clamps) |
+| `:dropdown` | `:strings` (a vector of strings), `:selected` (an index) | `:on-selected` -- the new index, nil when none | the combo box; a `:strings` change builds a fresh model and re-asserts `:selected`, because GTK resets the selection on a model swap. `test/gallery_pickers_test.clj` |
+| `:color-dialog-button` | `:rgba` (vector of four 0..1 floats), `:dialog` (map: `:title` `:alpha`, tuning the dialog the button carries) | `:on-rgba` -- the four values as a vector | the swatch that opens a `GtkColorDialog`; writing the same vector back is skipped, so the notify never echoes state |
+| `:font-dialog-button` | `:font` (a pango string, `"Sans Bold 12"`; GTK's default is "Sans 12"), `:dialog` (map: `:title`) | `:on-font-desc` -- the new pango string | the swatch that opens a `GtkFontDialog` |
+| `:emoji-chooser` | -- | `:on-emoji-picked` -- the picked emoji as a string | the emoji grid, usually inside a popover; the `emoji-picked` signal was verified with `g_signal_lookup` before wiring |
+| `:about-dialog` | `:program-name` `:version` `:comments` `:website` `:authors` (vector of strings) `:license-type` (keywords per `gtkiccup.ffi/license-type`, e.g. `:mit-x11`) `:open` | `:on-close` -- no args | renders a placeholder box; the real dialog is stashed on it -- modal, transient for the app window, destroyed with it. Never presented as an embedded child. `:open` true shows it, the X hides it for the next open |
+| `:search-bar` | `:search-mode` (default false), `:show-close-button` (default true) | `:on-search-mode` -- the new boolean | exactly one child (the entry); the sliding strip for keyboard-driven search |
 
 Common props, on every widget:
 
@@ -37,11 +74,11 @@ Common props, on every widget:
 | `:halign` `:valign` | `:fill` `:start` `:end` `:center` `:baseline` | `:fill` |
 | `:width` `:height` | a size *request*, i.e. a minimum. Enough to build a bar chart out of boxes | `-1` (natural) |
 | `:margin-start` `:margin-end` `:margin-top` `:margin-bottom` | individual margins, which win over `:margin`. How you place a widget at a measured pixel offset inside an `:overlay` | `0` |
-| `:focusable` | `false` keeps a widget out of the Tab chain, so it cannot steal a keystroke | `true` |
+| `:focusable` | `false` keeps a widget out of the Tab chain, so it cannot steal a keystroke | unset means no call: the widget's own GTK default stands (a button is focusable; a label, a box, or the `GtkEntry` shell around its text is not), and removing it goes back to that default |
 | `:class` | a CSS class name, or a collection of them | none |
 | `:visible` | `false` hides it. The widget stays alive, so its state survives | `true` |
-| `:overflow` | `:visible` `:hidden` `:mask` -- `:hidden` is what lets `border-radius` clip what is inside, which CSS alone cannot do: a rounded cover picture shows square corners without it | `:visible` |
-| `:direction` | `:ltr` / `:rtl` text direction | unset means **no call**, so GTK's locale-derived direction stands; `:ltr` is what removal falls back to |
+| `:overflow` | `:visible` `:hidden` -- `:hidden` is what lets `border-radius` clip what is inside, which CSS alone cannot do: a rounded cover picture shows square corners without it | `:visible` |
+| `:direction` | `:ltr` / `:rtl` text direction, or `:none` to follow the default | unset means **no call**, so GTK's locale-derived direction stands; removing it goes back to `:none` |
 | `:ref` | a name other widgets can find this widget by -- see [gtkiccup.refs](api.md#gtkiccuprefs) | none |
 
 `:markup` is Pango markup and wins over `:label`. Whatever builds it **must
@@ -49,8 +86,20 @@ escape first** -- a bare `&` or `<` breaks the label. `deckmd/escape` shows the
 shape.
 
 A `GtkBox` child takes its **natural** size unless you set `:hexpand`/`:vexpand`.
-A scrolled window's natural height is tiny, so a `:scroll` inside a box without
-`:vexpand true` collapses to a sliver -- nothing errors, it just looks broken.
+A scrolled window's natural height is tiny, so a `:scrolled` (or `gtkiccup.adw`'s
+`:scroll`) inside a box without `:vexpand true` collapses to a sliver -- nothing
+errors, it just looks broken.
+
+A size request is a minimum, not a size: `:width`/`:height` set a floor. For an
+image of a fixed size use `:icon` with `:size` (a real pixel size); a
+`:picture` holding a 512px texture asks for 512px and gets it.
+
+Two traps with SVG files. `GdkTexture` rasterises an SVG at its intrinsic
+`width`/`height`, not at the size you draw it, so a 128px raster scaled down to
+a 38pt logo looks soft: set the intrinsic size large and keep the `viewBox`
+small. And keep `<svg>` near the top of the file: GdkPixbuf sniffs the first
+bytes to choose a loader, so a long header comment before the element gets the
+whole file rejected as "Unrecognized image file format".
 
 A `:homogeneous` box gives every child the same size. Like `:spacing` it is set
 at construction -- the renderer applies props of a freshly built widget once,
@@ -78,27 +127,50 @@ string on one line, `:word` asks for a width wrapped at word boundaries.
 Removing it goes back to `:inherit`.
 
 A `:text-view` is the other way to show wrapped text. It is a `GtkTextView`
-that cannot be edited and shows no caret. Its natural width is small, so in
+that, by default, cannot be edited and shows no caret; `:editable true` turns
+it into the multi-line editor, and `:on-change` then delivers the whole text.
+Its natural width is small, so in
 a pane whose width is negotiated -- a split view's sidebar -- a long line
-makes the row taller, not the pane wider. GTK gives a text view `vexpand` by
-default, because it is scrollable; gtkiccup turns that off, or each line in a
-list would take spare height. `:wrap-mode` takes the same keywords as on a
-label, but GTK numbers the modes differently for the two widgets, so they
-have separate tables in `gtkiccup.ffi` (`wrap-mode`, `tv-wrap-mode`).
+makes the row taller, not the pane wider. gtkiccup sets `vexpand` false on
+every text view it builds, so a list of them never shares out spare height;
+`:vexpand true` still opts back in. (A plain `GtkTextView` does not expand on
+GTK 4.22 either: measured in a box, its `vexpand` and computed expand are both
+false.) `:wrap-mode` takes the same keywords as on a label, but GTK numbers
+the modes differently for the two widgets, so they have separate tables in
+`gtkiccup.ffi` (`wrap-mode`, `tv-wrap-mode`).
 
 Handler arguments: `:on-click` gets none, `:on-change` and `:on-activate` get
-the entry's current text, `:on-toggle` gets the new boolean, and
+the entry's current text (a `:text-view`'s `:on-change`, its whole text), `:on-toggle` gets the new boolean, and
 `:on-change-value` gets the new value of a `:scale` -- returning nothing from
 it means *not handled*, so GTK moves the knob itself and the state catches up
 on the next render. A drag is never fought by the app, and the value is written
 back only when it really differs.
+`:on-toggle` is the press signal for all three pressables (`:check`, `:toggle`,
+`:switch`): the handler binds to `toggled` on a `:check` or `:toggle` and to
+the `active` notify on a `:switch` (which has no `toggled`), and reads the
+matching getter. `:on-value-changed` likewise serves all three value
+holders: a `:scrollbar` listens on its adjustment, a `:scale-button` on
+itself, a `:spin-button` on itself -- and reports the integer when its digits
+are zero, so the common case behaves like an integer control.
+`:on-search-changed` gets the live text of a `:search-entry` once typing
+pauses, and `:on-editing` the new editing mode of an `:editable-label` as a
+boolean.
+`:on-selected` likewise serves three selection surfaces: a `:list-box` (row
+index), a `:flow-box` (one index, or a vector in `:multiple` mode) and a
+`:dropdown` (item index, nil when nothing is selected). `:on-rgba` and
+`:on-font-desc` hand the dialog buttons' new values over as plain Clojure
+values -- a vector of four doubles, the pango font string; `:on-emoji-picked`
+the picked emoji string; `:on-search-mode` the `:search-bar`'s open/closed
+boolean. `:on-close` gets no arguments: it fires when the about dialog's X
+is pressed, and the tag hides the dialog and reports the event handled, so
+the same dialog can be opened again.
 
 One trap belongs to the tag rather than to the handler: `gtk_scale_new_with_range`
 asserts that the step is not zero and hands back NULL if it is, so a `:step 0` is
 coerced to 1.0 at construction. Dropping the prop later is not the same thing --
 `:apply` writes whatever is in the props, so removing `:step` sets the keyboard
 increments to zero, which is GTK's own "no stepping" rather than the 1.0 the
-button started with.
+scale started with.
 
 ## Keyboard input
 
@@ -127,7 +199,8 @@ character for keys that produce one, and is `nil` otherwise.
 
 That `nil` matters: Escape, Tab and BackSpace map to unicode **27, 9 and 8** --
 real control characters, not zero. A `(pos? uni)` test would type an Escape into
-your document, so `gtkiccup.ffi/keyval-char` requires `>= 32`.
+your document, so `gtkiccup.ffi/keyval-char` requires `>= 32` (and not 127,
+which is Delete).
 
 Keys are not an ordinary signal: they arrive through a `GtkEventController`,
 with a different callback signature and a return value. That is why entries in
@@ -144,10 +217,12 @@ the same thing:
 [:label {:label (str "Count: " @n)}]
 ```
 
-The target prop is `:label` for `:label`, `:button`, `:check` and
-`:menu-button`, `:value` for `:entry`, `:icon` for `:icon` and
-`:icon-button`, `:title` for `:window-title`, `:row` and `:status-page`,
-`:file` for `:picture`. It is declared per widget as `:text-prop`, and it
+The target prop is `:label` for `:label`, `:button`, `:check`, `:toggle`,
+`:link` and `:menu-button`; `:value` for `:entry`, `:password-entry`,
+`:search-entry` and `:editable-label`; `:text` for `:text-view` and
+`:inscription`; `:icon` for `:icon` and `:icon-button`; `:title` for
+`:window-title`, `:row`, `:status-page` and `:banner`; `:file` for
+`:picture`. It is declared per widget as `:text-prop`, and it
 behaves like any other prop -- diffed, patched, reactive.
 
 Four things are refused, each saying what to do instead: text on a container
@@ -216,7 +291,8 @@ A plain `defn` component re-runs its body on every render, even when nothing it
 shows has changed -- a 200-row list rebuilds 200 subtrees once a second while a
 track plays. To opt out, register the component once as a **late-bound alias**: a
 namespaced keyword plus an expansion fn. The page then emits it as *data*, and
-Replicant expands it lazily inside `reconcile` -- only when the attrs differ.
+Replicant expands it lazily inside `reconcile` -- only when the node (its attrs
+or its children) differs.
 
 ```clojure
 (ns myapp
@@ -253,10 +329,12 @@ Three rules make the cache behave:
   run every render) reads state and passes it in as attrs.
 - **Near-static config** (theme, country, client id) rides `:alias-data` on
   `run`, merged into every expansion as `:replicant/alias-data`. It is not for
-  live state: changing it invalidates every alias.
+  live state: `run` reads it once, and it is not part of the cache key, so an
+  alias that has expanded keeps the value it saw.
 - **A body may throw safely** -- Replicant catches it and calls
-  `:on-alias-exception` (gtkiccup logs it and keeps the frame) rather than
-  corrupting the tree. `(ga/alias-stats)` exposes per-alias cold-expansion
+  `:on-alias-exception` (gtkiccup logs it, puts an empty `:label` with the class
+  `alias-error` in the alias's place, and renders the rest of the frame) rather
+  than corrupting the tree. `(ga/alias-stats)` exposes per-alias cold-expansion
   counters, so a cache that never fires is observable, not silent.
 
 The body's result runs through the normal `normalize` + `->replicant` pipeline at
@@ -328,7 +406,7 @@ local app that only parents windows. The app id is a different identity from
 | `:page` | -- | groups |
 | `:group` | `:title` `:description` | rows |
 | `:row` | `:title` `:subtitle` | `:prefix`, else `:suffix` |
-| `:status-page` | `:title` `:description` `:icon` | one child. All three land at construction, which is worth saying: the ctor used to apply only `:title`, so an empty state that asked for a description or an icon showed neither until something *changed* them (`test/adw_test.clj` step 6). Leaving `:icon` unset keeps AdwStatusPage's own default icon rather than clearing it |
+| `:status-page` | `:title` `:description` `:icon` | one child. All three land at construction, which is worth saying: the ctor used to apply only `:title`, so an empty state that asked for a description or an icon showed neither until something *changed* them (`test/adw_test.clj` step 6). Leaving `:icon` unset makes no call, and shows no icon: AdwStatusPage has no default one |
 | `:toast-overlay` | -- | one child |
 | `:bin` `:clamp` | `:clamp` takes `:max` (default **600**, where core's `:clamp` leaves it unset at -1 -- so swapping the tag changes the default too). Both **replace** the plain-GTK4 tags of the same name with AdwBin and AdwClamp | one child |
 | `:scroll` | `:h` `:v` scrollbar policy: `:automatic` `:never` `:always` `:external`, both defaulting to `:automatic` | one child |
@@ -336,13 +414,13 @@ local app that only parents windows. The app id is a different identity from
 | `:spinner` | -- | -- |
 | `:carousel` | `:page` (an index -- changing it **animates**; the starting page is shown from the first frame with a size), `:animate` (default `true`), `:drag` and `:wheel` (both `false`: dragging is not free) | pages |
 | `:revealer` | `:revealed` (default `true`), `:duration` (default 250 ms) | one child |
-| `:level` | `:value` `:min` `:max` (defaults 0 / 1 / 0, centred vertically) | -- |
+| `:level` | `:value` `:min` `:max` (defaults 0 / 0 / 1, centred vertically) | -- |
 | `:picture` | `:file` (`:texture` / `:paintable` are synonyms), `:content-fit` (`:fill` `:contain` `:cover` `:scale-down`, default `:contain`; `:cover` fills a card without letterboxing), `:can-shrink` (default `true`) | -- |
 | `:icon-button` | `:icon` | -- |
 | `:adw-window` | -- | one child |
-| `:overlay-split-view` | `:show-sidebar` (default `true`), `:sidebar-width-fraction` (default 0.4), `:min-sidebar-width` / `:max-sidebar-width` (defaults 320/420 -- measured as fractions of the content since the width unit landed, so pass doubles) | `:slot :sidebar` for the pane that floats over, everything else is the content |
+| `:overlay-split-view` | `:show-sidebar` (default `true`), `:sidebar-width-fraction` (default 0.4), `:min-sidebar-width` / `:max-sidebar-width` (defaults 320/420, where libadwaita's own are 180/280; in the split view's width unit, which is sp by default. The C setters take doubles, and gtkiccup converts) | `:slot :sidebar` for the pane that floats over, everything else is the content |
 | `:view-stack` | `:visible-child-name` (by name; an unknown name is skipped until that page exists), `:h-homogeneous` (default `true`), `:v-homogeneous` (default `false`) | pages are children with a `:name`; `:title` / `:icon` show on a switcher. `:on-switch` fires with the visible page's name -- including once when the first page is picked at build, which is not a switch, so a handler that counts user switches has to notice that first call (`test/view_stack_test.clj` step 5) |
-| `:view-switcher` | `:stack` -- a `:ref` name or a kept pointer --, `:policy` `:wide` (the pill bar) / `:narrow` (the icon row) | -- |
+| `:view-switcher` | `:stack` -- a `:ref` name or a kept pointer --, `:policy` `:wide` (the pill bar, the default) / `:narrow` (the icon row) | -- |
 
 A slot is a plain `:slot` prop on the **child**, which the parent's `:append`
 reads:

@@ -178,10 +178,12 @@
    reactive atoms never saw it. So after re-evaluating a view fn at the REPL,
    call this to make the running window pick it up.
 
-   For that to work the view must be reached through a var, not captured:
+   For that to work the view must be reached through its var. A call does
+   that; a fn passed as a value does not:
 
-     (fn [] (#'home state))   ; re-evaluating home is seen
-     (fn [] (home state))     ; the old fn stays captured"
+     (ui/run (fn [] (home @state)))   ; the call finds the new home
+     (ui/run #'home)                  ; so does the var
+     (ui/run home)                    ; the old fn stays captured"
   []
   (ra/invalidate!))
 

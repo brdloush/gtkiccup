@@ -9,9 +9,9 @@
    `gtkiccup.hiccup/normalize` recognises a registered qualified keyword and
    passes the node through untouched (it is a cache key, not a widget yet), and
    `reconcile` expands it LAZILY: Replicant's `unchanged?` compares the stored
-   alias node against the incoming one, and only when the attrs differ does it
-   call the registered fn. A hit expands nothing and walks nothing -- the whole
-   subtree short-circuits on identity. That replaces the `h/memoized` ritual
+   alias node against the incoming one, and only when the node differs -- its
+   attrs or its children, compared with `=` -- does it call the registered fn.
+   A hit expands nothing and walks nothing. That replaces the `h/memoized` ritual
    (body/prep/marker/node-emitter/shim per component) with the upstream
    mechanism whose cache IS Replicant's own vdom.
 
@@ -29,8 +29,9 @@
      as attrs -- the page prep is the attrs map itself, no separate prep defs.
    - `:replicant/alias-data` (set with the `:alias-data` run opt) is merged into
      every expansion's attrs by Replicant -- the sanctioned side-chain for
-     near-static config (theme, country). It is NOT for live state: changing it
-     invalidates EVERY alias expansion.
+     near-static config (theme, country). It is fixed for the run (`run` reads
+     it once) and is not part of the cache key, so an alias already expanded
+     keeps the value it saw. Never live state.
 
    The expansion fn is registered here as a raw `(fn [attrs children] -> hiccup)`;
    `gtkiccup.hiccup` owns the wrapper that runs its result through `normalize` +
@@ -72,9 +73,9 @@
    `f` is called as (f attrs children) where `attrs` is the emitted attrs map as
    PLAIN DATA (plus :replicant/alias-data when set) and `children` is a flattened
    seq of any emitted children. It returns a single hiccup vector (or a string).
-   Re-registering the same keyword swaps the fn; the vdom keys on the keyword,
-   not the fn identity, so hot reload picks new bodies up without invalidating
-   cached nodes. Returns k."
+   Re-registering the same keyword swaps the fn for the next expansion. A node
+   already expanded is not expanded again: rows whose attrs and children did
+   not change keep the old body until something in them does. Returns k."
   ([k f]
    (register-alias! k {} f))
   ([k opts-map f]

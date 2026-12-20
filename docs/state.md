@@ -8,9 +8,10 @@ behind it:
 
 - [Top-down rendering](https://replicant.fun/top-down/) -- why one pure function
   over the whole state is a better programming model than stateful components.
-- [Replicant homepage](https://replicant.fun/) -- "State (data) in, hiccup
-  (data) out. No local state, no atoms, no subscriptions... just a pure function
-  from data to hiccup."
+- [Replicant homepage](https://replicant.fun/) -- "There are no atoms,
+  subscriptions, sub-tree rendering, component-local state, or other moving
+  parts. Just a pure function that takes in your domain data and returns the
+  entire UI."
 
 gtkiccup is the host, so *it* owns the reactive atom (`gtkiccup.ratom`) and the
 loop that re-runs the render on a change. That single fact decides where reading
@@ -27,17 +28,18 @@ make obvious.
 Two reasons, and they are different:
 
 1. **Correctness at the page is free.** The reactive atom's watch marks the tree
-   dirty on *any* change (`swap!` or `reset!`), and the loop re-runs the whole
-   render fn. So a page that derefs `@state` can never go stale -- it runs again
-   the moment anything changes. Reading the atom there is the sanctioned edge.
+   dirty on *any* change (`swap!` or `reset!`; one that leaves an `=` value is
+   not a change), and the loop re-runs the whole render fn. So a page that
+   derefs `@state` can never go stale -- it runs again the moment anything
+   changes. Reading the atom there is the sanctioned edge.
 
 2. **Purity is enforced below it, because of the alias cache.** A late-bound
-   alias (`ga/register-alias!`) is expanded lazily and cached: the attrs map *is*
-   the cache key and *is* the body's entire input, and on a hit the body does not
-   run. A value the body pulled from live state would therefore freeze -- it only
-   refreshes when an attr changes. So anything live must arrive as an attr, read
-   by the page. This is why child helpers and alias bodies must not deref the atom
-   or the language themselves.
+   alias (`ga/register-alias!`) is expanded lazily and cached: the attrs map
+   (with any children) *is* the cache key and *is* the body's entire input, and
+   on a hit the body does not run. A value the body pulled from live state
+   would therefore freeze -- it only refreshes when an attr changes. So
+   anything live must arrive as an attr, read by the page. This is why child
+   helpers and alias bodies must not deref the atom or the language themselves.
 
 The corollary for **what** to pass down: hand children the *sub-states they
 render*, not the whole state map. An alias keyed on the whole map re-expands on
@@ -87,7 +89,8 @@ When the page takes the state as an argument, pass it the **deref'd value**, nev
 the atom -- an `r/atom` is a mutable reference, so a helper typed `[state]` that
 derefs inside is not a function of its arguments (two calls, same argument,
 different output). `examples/monitor.clj` derefs once in `app` and hands the map
-to `home`, which forwards slices to `dashboard`:
+to `home`, which passes it on to `dashboard`; `dashboard` gives each alias row
+only its own slice (one metric, one process):
 
 ```clojure file=examples/monitor.clj
 (defn app []
@@ -187,16 +190,19 @@ itself, feeding both pure helpers:
 
 ## The one exception: near-static config (the i18n side-chain)
 
-Some values are *effectively* constant for the life of a render but are not part
-of the domain state -- the active theme, the catalogue country, the locale/i18n
-dictionary. Replicant gives these a dedicated rail: `:alias-data` on `ui/run` is
-merged into every expansion's attrs as `:replicant/alias-data`. It is the
-sanctioned way to reach an alias body with ambient config *without* threading it
-through every call site.
+Some values are *effectively* constant for the life of the window but are not
+part of the domain state -- the active theme, the catalogue country, the
+locale/i18n dictionary. Replicant gives these a dedicated rail: `:alias-data` on
+`ui/run` is merged into every expansion's attrs as `:replicant/alias-data`. It
+is the sanctioned way to reach an alias body with ambient config *without*
+threading it through every call site.
 
-The catch: changing `:replicant/alias-data` invalidates **every** alias expansion
-(it is folded into every key), so it is for near-static config only -- never for
-live, frequently-changing state, which belongs in ordinary narrow attrs.
+The catch: `:alias-data` is a `run` option, so it is fixed for the life of the
+window, and it is **not** part of the cache key. Replicant compares only the
+alias node, so a changed alias-data would reach an expansion only when that
+node re-expands for its own reasons; every other one keeps what it saw. So it
+is for static config only -- never for live, frequently-changing state, which
+belongs in ordinary narrow attrs.
 
 For language specifically, prefer resolving the strings at the page and passing
 them as plain attrs, exactly like any other live value: a language switch then
@@ -320,7 +326,7 @@ The alias bodies stay pure because every string they draw was handed in -- here
 - Pass children the **value**, not the atom. A param named `state` that you then
   `@` is a smell.
 - Pass the **sub-states** a component renders, not the whole map -- whole-map attrs
-  re-expand every frame.
+  re-expand on every state change.
 - Alias bodies read **only their attrs**; register with `{:purity :pure}`.
 - Read the clock, `swap!`, network, etc. at the edge, never inside a child or body.
 - Near-static config may ride `:alias-data` / `:replicant/alias-data`; live values

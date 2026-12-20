@@ -11,8 +11,7 @@
 
   ;; -Xmx has to be on the command line, so these re-exec babashka with it.
   ;; bb is a GraalVM native image and honours -Xmx: without it the monitor sits
-  ;; around 190 MB resident, with it around 158 MB. The renderer is chosen from
-  ;; inside the app, in monitor/lean!.
+  ;; around 249 MB resident, with it around 212 MB (docs/examples.md).
   monitor {:doc "Run the libadwaita system monitor (the pretty one)."
            :requires ([babashka.process])
            :task (babashka.process/exec "bb" "-Xmx96m" "-m" "monitor")}
@@ -21,13 +20,13 @@
   ;; target's :size at scale 2: a sharp picture of a fixed size, the same on
   ;; any machine, and no window on your desktop. shot-direct is the same app on
   ;; your own display, at its scale.
-  shot    {:doc "Write docs/images/<app>.png at scale 2, inside a private headless cage. bb shot [monitor|weather|deck] [path]"
+  shot    {:doc "Write docs/images/<app>.png at scale 2, inside a private headless cage. bb shot [monitor|weather|deck|gallery|bmi] [path]"
            :requires ([babashka.process])
            :task (apply babashka.process/exec
                         "scripts/headless" "bb" "-Xmx96m" "-m" "shot" *command-line-args*)}
 
   shot-direct
-          {:doc "The same screenshot, on your current display and at its scale. bb shot-direct [monitor|weather|deck] [path]"
+          {:doc "The same screenshot, on your current display and at its scale. bb shot-direct [monitor|weather|deck|gallery|bmi] [path]"
            :requires ([babashka.process])
            :task (apply babashka.process/exec
                         "bb" "-Xmx96m" "-m" "shot" *command-line-args*)}
@@ -36,10 +35,17 @@
            :requires ([babashka.process])
            :task (babashka.process/exec "bb" "-Xmx96m" "-m" "weather")}
 
+  bmi     {:doc "Run the BMI calculator."
+           :requires ([babashka.process])
+           :task (babashka.process/exec "bb" "-Xmx96m" "-m" "bmi")}
+
   deck    {:doc "Present a markdown file. bb deck [path.md]"
            :requires ([babashka.process])
            :task (apply babashka.process/exec
                         "bb" "-Xmx96m" "-m" "deck" *command-line-args*)}
+
+  gallery {:doc "Run the widget gallery: every tag the gallery port added, and the basics, live and interactive (needs gtkiccup.adw)."
+           :task (exec 'gallery.main/-main)}
 
   install-desktop
           {:doc "Install .desktop files + icons so the apps look native."
@@ -57,9 +63,9 @@
   ;; `bb test` runs the suite inside a PRIVATE, windowless headless cage
   ;; (scripts/headless): one fresh compositor per run, so no window maps on
   ;; your desktop and nothing steals focus. tests-direct owns the file list;
-  ;; `test` is just it, wrapped. The examples, shot and dev always run on the
-  ;; desktop: those windows are meant to be seen.
-  test    {:doc "Run all 34 test files against real GTK, inside a private headless cage (no window, no focus steal). For your own display: bb tests-direct."
+  ;; `test` is just it, wrapped. The examples and dev always run on the
+  ;; desktop: those windows are meant to be seen. (`shot` is headless too.)
+  test    {:doc "Run all 43 test files against real GTK, inside a private headless cage (no window, no focus steal). For your own display: bb tests-direct."
            :requires ([babashka.process])
            :task (babashka.process/exec "scripts/headless" "bb" "tests-direct")}
 
@@ -87,6 +93,7 @@
                          "test/scrolled_test.clj"
                          "test/clamp_test.clj"
                          "test/overlay_split_view_test.clj"
+                         "test/overlay_test.clj"
                          "test/view_stack_test.clj"
                          "test/view_switcher_test.clj"
                          "test/center_box_test.clj"
@@ -98,11 +105,19 @@
                          "test/screenshot_test.clj"
                          "test/openmeteo_test.clj"
                          "test/weather_test.clj"
+                         "test/bmi_test.clj"
                          "test/i18n_test.clj"
                          "test/input_test.clj"
                          "test/motion_test.clj"
                          "test/deckmd_test.clj"
-                         "test/desktop_test.clj"]]
+                         "test/desktop_test.clj"
+                         "test/gallery_containers_test.clj"
+                         "test/gallery_lists_test.clj"
+                         "test/gallery_stack_test.clj"
+                         "test/gallery_buttons_test.clj"
+                         "test/gallery_entries_test.clj"
+                         "test/gallery_pickers_test.clj"
+                         "test/gallery_gallery_test.clj"]]
                    (loop [fs (seq files) bad []]
                      (if-let [f (first fs)]
                        (do (println (str "\n== " f))

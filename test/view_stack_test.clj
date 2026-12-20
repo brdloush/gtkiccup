@@ -75,7 +75,7 @@
    [:vbox {:name "two"} [:label "2"]]])
 (def t5 (reconcile root-spec win nil (normalize (stack-view "one"))))
 (println "5) after building with :visible-child-name \"one\":" @sw)
-(assert (= ["one"] @sw) "the page picked at build is not announced")
+(assert (= ["one"] @sw) "the page picked at build was not announced")
 (def t5b (reconcile root-spec win t5 (normalize (stack-view "two"))))
 (println "   after switching to \"two\":" @sw)
 (assert (= ["one" "two"] @sw) "switching did not announce the new page")

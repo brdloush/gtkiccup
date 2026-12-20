@@ -1,5 +1,5 @@
-;; The four extension points that let an optional namespace add libadwaita
-;; without core knowing it exists.
+;; The extension points that let an optional namespace add libadwaita without
+;; core knowing it exists, plus the run options an app builds on.
 (require '[babashka.ffi :as ffi :refer [defcfn]]
          '[gtkiccup.core :as ui] '[gtkiccup.ffi :as g])
 (defcfn has-css-class? "gtk_widget_has_css_class" [:pointer :string] :int)
@@ -10,7 +10,7 @@
 (def reconcile @#'ui/reconcile)
 (def root-spec (@#'ui/root-spec ui/default-window))
 
-;; --- 1. register-widget! / register-signal! ------------------------------
+;; --- 1. register-widget! ------------------------------------------------
 (def slots (atom []))
 (defcfn frame-new "gtk_frame_new" [:string] :pointer)
 (defcfn frame-set-child "gtk_frame_set_child" [:pointer :pointer] :void)
@@ -30,7 +30,7 @@
 (println "1) registered:" (contains? @ui/widgets :frame))
 (assert (contains? @ui/widgets :frame))
 
-;; --- 2. :append and :remove receive the child's props -------------------
+;; --- 2. :append gets the child's props, :remove the slot it went into ----
 (def win (g/window-new))
 (def t1 (reconcile root-spec win nil
                    (normalize [:frame {:title "outer"} [:label {:slot :body} "hi"]])))

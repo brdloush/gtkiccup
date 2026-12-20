@@ -119,6 +119,19 @@
 (assert (= [[:mount "hooked" "GtkBox"] [:unmount]] @hooks)
         "mount once, with the widget already parented; unmount on removal")
 
+;; ... and after :after-children, which a widget built in the same render used
+;; to run only in the next flush pass -- after the hooks. A list box selects
+;; its :selected row there, once the rows are in.
+(defcfn selected-row "gtk_list_box_get_selected_row" [:pointer] :pointer)
+(def seen-row (atom :unset))
+(render! [:list-box {:selected 1
+                     :replicant/on-mount
+                     (fn [e] (reset! seen-row (let [r (selected-row (ui/widget e))]
+                                                (if (g/null? r) :none (g/list-box-row-get-index r)))))}
+          [:label "a"] [:label "b"] [:label "c"]])
+(println "   a hook on a fresh :list-box {:selected 1} sees row" @seen-row)
+(assert (= 1 @seen-row) "the hook ran before :after-children")
+
 ;; --- 8. handlers can be data ------------------------------------------------
 (def dispatched (atom []))
 (ui/set-dispatch! (fn [e data] (swap! dispatched conj [(:gtkiccup/event e) data])))

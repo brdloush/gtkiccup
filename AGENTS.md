@@ -15,11 +15,15 @@ around them.
 | `src/gtkiccup/renderer.clj` | Replicant's `IRender` protocol for GTK |
 | `src/gtkiccup/ffi.clj` | raw `defcfn` bindings |
 | `src/gtkiccup/ratom.clj` | reactive atom |
+| `src/gtkiccup/alias.clj` | components as data: namespaced-keyword tags, expanded late and cached on their attrs |
+| `src/gtkiccup/refs.clj` | named widget references (`:ref`), for APIs that link two widgets |
 | `src/gtkiccup/adw.clj` | optional libadwaita tags. Core must not depend on it |
 | `src/gtkiccup/dev.clj` | dev-only helpers: auto-refresh, var/file watching, screenshots |
-| `examples/` | example apps (counter, todo, monitor, weather, deck) and their pure models |
+| `examples/` | example apps (counter, todo, monitor, weather, bmi, deck, gallery) and their pure models |
 | `test/` | one script per file, run against real GTK |
 | `docs/` | the long-form documentation; `docs/images/` holds the screenshots |
+| `scripts/` | `headless` (the cage wrapper), `wl_output.clj` (sizes the headless output for `bb shot`), `examples-docs-check.clj` (a doc check) |
+| `dev/enum.clj` | reads enum values out of a GIR typelib: `bb dev/enum.clj Adw ViewSwitcherPolicy` |
 
 ## Running things
 
@@ -28,8 +32,8 @@ bb tasks                 # every task
 bb test                  # all test files, inside a private headless cage
 bb tests-direct          # the same suite, on your own display
 bb test/keyed_test.clj   # one test file
-bb counter               # an example (also: todo, monitor, weather, deck)
-bb shot monitor          # rewrite docs/images/monitor.png, headless at scale 2 (also: weather, deck)
+bb counter               # an example (also: todo, monitor, weather, bmi, deck, gallery)
+bb shot monitor          # rewrite docs/images/monitor.png, headless at scale 2 (also: weather, deck, gallery, bmi)
 ```
 
 Tests open real windows. `bb test` runs them inside a fresh, windowless
@@ -37,14 +41,15 @@ headless [cage](https://github.com/cage-kiosk/cage) (`scripts/headless`), so
 nothing maps on the desktop and nothing steals focus; it needs `cage`
 installed, but no display of its own. `bb tests-direct` runs the same files on
 your display instead. Both run every file and end with `SUITE OK files=N` or
-`SUITE FAILED ...` naming the failures. Everything else opens on the desktop.
+`SUITE FAILED ...` naming the failures. `bb shot` is headless too; the
+examples and `bb dev` open on the desktop.
 A test file is a plain script: it prints numbered steps, asserts, and ends
 with `ALL OK`. A new test file must also be added to the file list in the
 `tests-direct` task in `bb.edn` (a file not listed there silently never runs)
 and to `docs/testing.md`.
 
-Needs the dynamically linked babashka >= 1.13.220 and GTK4. Dependencies
-resolve without a JVM.
+Needs the dynamically linked babashka >= 1.13.220 and GTK4. From 1.13.221 on,
+dependencies resolve without a JVM.
 
 A binding from a library not yet loaded at the top of `ffi.clj` needs its own
 `load-gtk-library` line there. Linux finds such a symbol anyway, through GTK's
@@ -52,9 +57,16 @@ own dependencies; Windows does not, and fails with `symbol not found`.
 
 ## REPL workflow
 
-Prefer the REPL over edit-and-rerun. `bb dev` starts an nREPL server on port
-1667 with this project's classpath, and `clj-nrepl-eval -p 1667` sends code to
-it. A window can stay open while you change it:
+**Work REPL-first: change the UI through the running app, verify it live, then
+persist the proven code to the file and refresh it back in.** This is the
+expected way to develop gtkiccup, not an optional shortcut -- see
+**[docs/repl-driven-dev.md](docs/repl-driven-dev.md)** for the full method and
+the traps (SCI eval gotchas, the threading/segfault rules, verifying a render,
+binding FFI safely). `bb dev` starts an nREPL server on port 1667 with this
+project's classpath, and `clj-nrepl-eval -p 1667` sends code to it. **Always
+start `bb dev` as a background job** (it blocks forever; a foreground call hangs
+the session) -- then poll the port with `ss -ltnp | grep 1667` until it
+listens. A window can stay open while you change it:
 
 ```clojure
 (require '[gtkiccup.core :as ui] '[gtkiccup.ratom :as r])
@@ -70,15 +82,21 @@ it. A window can stay open while you change it:
 ```
 
 - Pass `#'view`, not `view`, or the running window keeps the old fn.
-- `(require 'some.ns :reload)` after editing a file. `src/` changes need the
-  window restarted when they touch `run` itself.
+- `(require 'some.ns :reload)` after editing a file. A new tag/prop/signal in
+  `widgets.clj` hot-reloads this way (the renderer looks the tag up at
+  construction); only changes to `run` itself, or the render/main-loop machinery,
+  need the window restarted.
 - **GTK calls only on the GTK thread** -- the thread running `ui/run`. From the
   REPL, wrap widget reads in `(ui/on-gtk-thread! #(...))`. A GTK call from the
   wrong thread does not throw; it segfaults and takes the REPL with it.
 - `refresh!`, `close!` and `swap!` on a ratom are safe from any thread.
 - One window at a time: `ui/current` is a single atom.
-- `docs/repl.md` has the full story, including `gtkiccup.dev`'s auto-refresh
-  and file watching.
+- `docs/repl.md` has the full story, including `gtkiccup.dev`'s auto-refresh and
+  file watching; **`docs/repl-driven-dev.md`** has the day-to-day loop and the
+  gotchas that bite (SCI `intern`/`in-ns`/nested `#()`, per-namespace aliases,
+  `defonce` stickiness, the swallow-and-keep-old-tree render behaviour, an alias
+  that keeps its old body, CSS that fails without an error, and verifying an FFI
+  signature before you bind it).
 
 ## Babashka gotchas that bite
 
@@ -117,6 +135,7 @@ offers, update the docs in the same change.**
 | a public fn in any namespace | `docs/api.md` |
 | hiccup handling, the renderer, the main loop, an extension point | `docs/internals.md` (also its namespace/line-count table) |
 | `run`, threads, `gtkiccup.dev` | `docs/repl.md` |
+| the REPL-first dev loop, a threading/SCI/FFI-binding gotcha | `docs/repl-driven-dev.md` |
 | app id, icons, `examples/desktop.clj` | `docs/desktop-integration.md` |
 | an example's behaviour or look | `docs/examples.md`, and `bb shot <app>` for its picture |
 | a test file | `docs/testing.md`, and the `test` task in `bb.edn` |

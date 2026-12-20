@@ -137,5 +137,22 @@
 (ok (= [:bt/play {:id 7}] @seen-handler)
     (str "handler arrives as data: " (pr-str @seen-handler)))
 
+;; ---------------------------------------------------------------------------
+;; 8) :key keys an alias node, as it keys a widget: a reorder moves the
+;;    expanded widgets and expands nothing. ->replicant used to pass alias
+;;    attrs raw, and Replicant reads only :replicant/key, so the rows stayed
+;;    in place and were all expanded again with each other's attrs.
+
+(ga/clear-aliases!)
+(ga/register-alias! :t/krow (fn [attrs _] [:label {:label (str "row " (:id attrs))}]))
+(defn kpage [ids] (into [:vbox {}] (for [i ids] [:t/krow {:key i :id i}])))
+(def k1 (reconcile root-spec win nil (norm (kpage [1 2 3 4]))))
+(ga/reset-stats!)
+(def k2 (reconcile root-spec win k1 (norm (kpage [4 3 2 1]))))
+(ok (= 0 (get-in (ga/alias-stats) [:t/krow :expansions]))
+    (str "a keyed reorder expands nothing: " (pr-str (ga/alias-stats))))
+(ok (= (map :widget (reverse (:children k1))) (map :widget (:children k2)))
+    "a keyed reorder moves the widgets with their rows")
+
 (println (str "ALIAS-OK cases=" @cases))
 (println "ALL OK")

@@ -63,16 +63,17 @@
      [:label {:label (str (count (filter :done? items)) " / " (count items) " done")}]]))
 
 (defn -main [& _]
-  (ui/run home :title "todo" :width 420 :height 320))
+  ;; the var, not the fn: a `home` redefined at the REPL is then what renders
+  (ui/run #'home :title "todo" :width 420 :height 320))
 
 (comment
   ;; start it on its own thread so the REPL prompt stays free
-  (def app-thread (future (ui/run home :title "todo" :width 420 :height 320)))
+  (def app-thread (future (ui/run #'home :title "todo" :width 420 :height 320)))
 
   ;; Pick one and you can edit `home` above, hit eval, and see it immediately.
   (require '[gtkiccup.dev :as dev])
 
-  (dev/auto-refresh!)        ; re-render on a timer. no registration at all, catches all
+  (dev/auto-refresh!)        ; re-render on a timer. no registration at all
   (dev/watch-ns! 'todo)      ; re-render when a fn already in this ns is redefined
   (dev/watch-files! "src" "examples")   ; or edit and save, with no REPL at all
 

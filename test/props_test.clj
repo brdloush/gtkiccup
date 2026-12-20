@@ -82,5 +82,45 @@
 (emit (btn) "clicked")
 (println "5) handler removed, click ->" @log)
 (assert (= [:one :two] @log) "a removed handler should stop firing")
+
+;; Each of the next three steps pins a bug: :margin rewrote all four sides,
+;; removing :focusable made a label focusable, and :direction was off by one.
+(defcfn margin-start "gtk_widget_get_margin_start" [:pointer] :int)
+(defcfn get-dir "gtk_widget_get_direction" [:pointer] :int)
+(defcfn set-default-dir "gtk_widget_set_default_direction" [:int] :void)
+(def win2 (g/window-new))
+(def t2 (atom nil))
+(defn render2! [h] (swap! t2 #(reconcile root-spec win2 % (normalize h))) (:widget @t2))
+
+;; --- 6. an individual margin wins over :margin, also when :margin changes --
+(render2! [:label {:margin 4 :margin-start 10} "m"])
+(let [w (render2! [:label {:margin 6 :margin-start 10} "m"])]
+  (println "6) :margin 4 -> 6 with :margin-start 10: start" (margin-start w) "top" (margin-top w))
+  (assert (= [10 6] [(margin-start w) (margin-top w)]) "a :margin change overwrote :margin-start"))
+(let [w (render2! [:label {:margin 6} "m"])]
+  (println "   :margin-start removed -> start" (margin-start w))
+  (assert (= 6 (margin-start w)) "a removed side should fall back to :margin"))
+
+;; --- 7. removing :focusable goes back to the type's own default ----------
+(defn focusable-after-removal [tag]
+  (reset! t2 nil)
+  (render2! [tag {:focusable (not= tag :button) :label "f"}])
+  (g/widget-get-focusable (render2! [tag {:label "f"}])))
+(println "7) :focusable removed -> button" (focusable-after-removal :button)
+         "label" (focusable-after-removal :label))
+(assert (= 1 (focusable-after-removal :button)) "a button is focusable by default")
+(assert (= 0 (focusable-after-removal :label)) "a label is not focusable by default")
+
+;; --- 8. :direction reaches GtkTextDirection (NONE 0, LTR 1, RTL 2) --------
+(reset! t2 nil)
+(let [rtl (get-dir (render2! [:label {:direction :rtl} "d"]))
+      ltr (get-dir (render2! [:label {:direction :ltr} "d"]))
+      w   (render2! [:label {} "d"])
+      ;; a widget with no direction of its own reports the default one
+      _   (set-default-dir 2)
+      gone (get-dir w)]
+  (set-default-dir 1)
+  (println "8) :rtl ->" rtl "| :ltr ->" ltr "| removed, under an RTL default ->" gone)
+  (assert (= [2 1 2] [rtl ltr gone]) ":direction is off, or removal pinned a direction"))
 (println "ALL OK")
 (System/exit 0)

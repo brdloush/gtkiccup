@@ -6,9 +6,9 @@ A native GTK4 app, no JVM, no build step
 
 ## What you are looking at
 
-- Markdown on the left, **slides** on the right
+- One markdown file in, **slides** out
 - Rendered by `libadwaita`, driven by `babashka.ffi`
-- The whole presenter is one file
+- The presenter is three small files
 - Keys: arrows, space, *F5*, Escape
 
 ---
@@ -21,8 +21,8 @@ A native GTK4 app, no JVM, no build step
 ## Why it stays small
 
 - No JVM, so startup is instant
-- `GSK_RENDERER=cairo` saves about 47 MB
-- `-Xmx96m` saves 30 more
+- `GSK_RENDERER=cairo` saves about 50 MB
+- `-Xmx96m` saves 35 more
 - An idle window costs 0.00% of a core
 
 ---

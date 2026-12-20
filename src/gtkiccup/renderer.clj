@@ -244,7 +244,9 @@
       (when (or (seq props) (seq dirty) (seq fresh) (seq releases) (seq hooks))
         (run! apply-props! props)
         (run! sync-children! dirty)
-        (run! settle! fresh)
+        ;; sync-children! just owed the children it put in; settle them in
+        ;; this pass, or their :after-children would run after the hooks
+        (run! settle! (into fresh (:fresh (first (swap-vals! pending assoc :fresh [])))))
         (run! g/object-unref releases)
         (run! #(%) hooks)
         ;; a hook may have changed something; a second pass picks it up

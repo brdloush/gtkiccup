@@ -158,6 +158,7 @@
 (defcfn status-set-title "adw_status_page_set_title" [:pointer :string] :void)
 (defcfn status-set-description "adw_status_page_set_description" [:pointer :string] :void)
 (defcfn status-set-icon-name "adw_status_page_set_icon_name" [:pointer :string] :void)
+(defcfn status-set-child "adw_status_page_set_child" [:pointer :pointer] :void)
 
 ;; plain GTK4 pieces the Adw layouts need
 (defcfn carousel-new "adw_carousel_new" [] :pointer)
@@ -367,9 +368,9 @@
    ;; make a sidebar read as a panel rather than a strip: a fraction, and the
    ;; pixel range that fraction is clamped to.
    ;;
-   ;; The min/max are doubles, not ints -- since the width-unit landed,
-   ;; libadwaita measures them as fractions of the content, so an :int argtype
-   ;; reads back garbage. The Clojure-side names are unchanged.
+   ;; The min/max are doubles, not ints: the C setters take a gdouble, in the
+   ;; unit `sidebar-width-unit` names (sp by default), so an :int argtype reads
+   ;; back garbage. The Clojure-side names are unchanged.
    :overlay-split-view {:ctor  (fn [p]
                                  (doto (split-view-new)
                                    (split-set-show-sidebar (g/->gbool (:show-sidebar p true)))
@@ -471,8 +472,11 @@
                   :append (fn [parent child _props] (prefs-page-add parent child))
                   :remove (fn [parent child _props] (prefs-page-remove parent child))}
 
+   ;; the ctor sets everything :apply does: :apply sees only changed props,
+   ;; and on the first frame nothing counts as changed
    :group        {:ctor   (fn [p] (doto (prefs-group-new)
-                                    (prefs-group-set-title (str (:title p "")))))
+                                    (prefs-group-set-title (str (:title p "")))
+                                    (prefs-group-set-description (str (:description p "")))))
                   :apply  (fn [w p changed]
                             (when (contains? changed :title)
                               (prefs-group-set-title w (str (:title p ""))))
@@ -499,23 +503,26 @@
    ;; The ctor has to apply everything :apply does: apply only ever sees props
    ;; that *changed*, so on the first frame -- when nothing counts as changed --
    ;; a description or an icon would be dropped without a trace. Measured as
-   ;; test/adw_test.clj step 6. An absent :icon is left alone, because
-   ;; AdwStatusPage has a default icon and clearing it is not what asking for
-   ;; nothing means.
-   :status-page  {:text-prop :title
-                  :ctor  (fn [p]
-                           (let [w (status-page-new)]
-                             (status-set-title w (str (:title p "")))
-                             (status-set-description w (str (:description p "")))
-                             (when-let [i (:icon p)] (status-set-icon-name w i))
-                             w))
-                  :apply (fn [w p changed]
-                           (when (contains? changed :title)
-                             (status-set-title w (str (:title p ""))))
-                           (when (contains? changed :description)
-                             (status-set-description w (str (:description p ""))))
-                           (when (contains? changed :icon)
-                             (status-set-icon-name w (:icon p))))}
+   ;; test/adw_test.clj step 6. An absent :icon is left alone: AdwStatusPage
+   ;; has no icon of its own, so the page simply shows none.
+   ;; It also holds one child, under the text: a spinner, a button. Without
+   ;; single-child, normalize refused any child at all.
+   :status-page  (merge
+                  (single-child status-set-child)
+                  {:text-prop :title
+                   :ctor  (fn [p]
+                            (let [w (status-page-new)]
+                              (status-set-title w (str (:title p "")))
+                              (status-set-description w (str (:description p "")))
+                              (when-let [i (:icon p)] (status-set-icon-name w i))
+                              w))
+                   :apply (fn [w p changed]
+                            (when (contains? changed :title)
+                              (status-set-title w (str (:title p ""))))
+                            (when (contains? changed :description)
+                              (status-set-description w (str (:description p ""))))
+                            (when (contains? changed :icon)
+                              (status-set-icon-name w (:icon p))))})
 
    ;; :h and :v take :automatic (default), :never, :always or :external. A
    ;; horizontal strip wants {:h :automatic :v :never}.
@@ -637,8 +644,16 @@
   :on-switch
   "notify::visible-child-name"
   (fn [f w _args]
-    ;; the page that is showing now, by name
-    (f (view-stack-get-visible-name w))))
+    ;; the page that is showing now, by name. One prop, two stacks: adw used
+    ;; to claim :on-switch outright, which silently broke the core :stack
+    ;; handler in every app that also requires this namespace (measured:
+    ;; Adwaita-CRITICAL adw_view_stack_get_visible_child_name on a GtkStack).
+    ;; Dispatch on the real GType, like :on-toggle does for pressables.
+    (f (if (= "AdwViewStack" (g/type-name-from-instance w))
+         (view-stack-get-visible-name w)
+         (g/stack-get-visible-child-name w))))
+  ;; a notify callback takes (instance, pspec, user_data)
+  {:argtypes [:pointer :pointer :pointer]})
 
 (defn toast!
   "Shows a toast over a :toast-overlay widget. Find the overlay in the live

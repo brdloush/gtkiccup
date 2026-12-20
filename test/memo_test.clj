@@ -4,7 +4,7 @@
 ;; passes through untouched. Pure hiccup -- no window, no gtk-init.
 ;;
 ;; (Goal 11 removed the `h/memoized` component cache; unchanged subtrees now
-;; short-circuit on `identical?` at the Replicant level and components are late-
+;; short-circuit on `=` at the Replicant level and components are late-
 ;; bound aliases, so the only cache left in hiccup is this data-handler one.)
 (require '[gtkiccup.core :as ui]
          '[gtkiccup.hiccup :as h])

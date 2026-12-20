@@ -33,6 +33,12 @@
 ;; so it owns one reference per widget for as long as the widget is in the tree.
 (defcfn object-ref-sink "g_object_ref_sink" [:pointer] :pointer)
 (defcfn object-unref "g_object_unref" [:pointer] :void)
+;; A throwaway instance of a type, with no properties set: how gtkiccup learns a
+;; class's own default for a value its init sets (a button is focusable, a
+;; label is not), so that removing the prop can go back to it.
+(defcfn object-new-with-properties "g_object_new_with_properties" [:long :int :pointer :pointer] :pointer)
+(defcfn type-from-name "g_type_from_name" [:string] :long)
+(defcfn window-get-type "gtk_window_get_type" [] :long)
 
 ;; -- frames ------------------------------------------------------------------
 ;; The window's frame clock. NULL until the window is realized. Its
@@ -184,7 +190,11 @@
 (defcfn orientable-set-orientation "gtk_orientable_set_orientation" [:pointer :int] :void)
 (defcfn orientable-get-orientation "gtk_orientable_get_orientation" [:pointer] :int)
 
-(defcfn scale-new-with-range "gtk_scale_new_with_range" [:double :double :double] :pointer)
+;; The orientation comes first. Without it, GTK read whatever was left in the
+;; first integer register as the orientation and warned "((GtkOrientation)
+;; -468155208) is invalid" on every new :scale; the ctor's set-orientation
+;; just after hid it, so only the warning showed.
+(defcfn scale-new-with-range "gtk_scale_new_with_range" [:int :double :double :double] :pointer)
 (defcfn scale-set-draw-value "gtk_scale_set_draw_value" [:pointer :int] :void)
 (defcfn scale-get-draw-value "gtk_scale_get_draw_value" [:pointer] :int)
 (defcfn scale-set-digits "gtk_scale_set_digits" [:pointer :int] :void)
@@ -211,6 +221,11 @@
 (defcfn menu-button-set-label "gtk_menu_button_set_label" [:pointer :string] :void)
 (defcfn menu-button-get-label "gtk_menu_button_get_label" [:pointer] :string)
 (defcfn menu-button-set-child "gtk_menu_button_set_child" [:pointer :pointer] :void)
+(defcfn menu-button-set-popover "gtk_menu_button_set_popover" [:pointer :pointer] :void)
+(defcfn menu-button-get-popover "gtk_menu_button_get_popover" [:pointer] :pointer)
+(defcfn popover-get-type "gtk_popover_get_type" [] :long)
+;; GType is a gsize; :long carries it on 64-bit
+(defcfn type-check-instance-is-a "g_type_check_instance_is_a" [:pointer :long] :int)
 (defcfn menu-button-set-has-frame "gtk_menu_button_set_has_frame" [:pointer :int] :void)
 (defcfn menu-button-get-has-frame "gtk_menu_button_get_has_frame" [:pointer] :int)
 (defcfn menu-button-set-primary "gtk_menu_button_set_primary" [:pointer :int] :void)
@@ -247,8 +262,10 @@
 (defcfn widget-set-margin-end "gtk_widget_set_margin_end" [:pointer :int] :void)
 (defcfn widget-set-size-request "gtk_widget_set_size_request" [:pointer :int :int] :void)
 (defcfn widget-set-focusable "gtk_widget_set_focusable" [:pointer :int] :void)
+(defcfn widget-get-focusable "gtk_widget_get_focusable" [:pointer] :int)
 (defcfn widget-set-halign "gtk_widget_set_halign" [:pointer :int] :void)
 (defcfn widget-set-valign "gtk_widget_set_valign" [:pointer :int] :void)
+(defcfn widget-queue-resize "gtk_widget_queue_resize" [:pointer] :void)
 (defcfn widget-add-css-class "gtk_widget_add_css_class" [:pointer :string] :void)
 (defcfn widget-remove-css-class "gtk_widget_remove_css_class" [:pointer :string] :void)
 
@@ -304,12 +321,275 @@
 (defcfn text-view-set-bottom-margin "gtk_text_view_set_bottom_margin" [:pointer :int] :void)
 (defcfn text-view-get-buffer "gtk_text_view_get_buffer" [:pointer] :pointer)
 (defcfn text-buffer-set-text "gtk_text_buffer_set_text" [:pointer :string :int] :void)
+;; reading the text back takes two GtkTextIters (stack structs the caller
+;; allocates) and returns a copy that is ours to g_free
+(defcfn text-buffer-get-start-iter "gtk_text_buffer_get_start_iter" [:pointer :pointer] :void)
+(defcfn text-buffer-get-end-iter "gtk_text_buffer_get_end_iter" [:pointer :pointer] :void)
+(defcfn text-buffer-get-text "gtk_text_buffer_get_text" [:pointer :pointer :pointer :int] :pointer)
 
 ;; -- check button -----------------------------------------------------------
 (defcfn check-button-new-with-label "gtk_check_button_new_with_label" [:string] :pointer)
 (defcfn check-button-set-label "gtk_check_button_set_label" [:pointer :string] :void)
 (defcfn check-button-get-active "gtk_check_button_get_active" [:pointer] :int)
 (defcfn check-button-set-active "gtk_check_button_set_active" [:pointer :int] :void)
+
+;; -- container widgets (gallery port batch 1: containers/grid) --------------
+(defcfn frame-new "gtk_frame_new" [:pointer] :pointer)
+(defcfn frame-set-label "gtk_frame_set_label" [:pointer :string] :void)
+(defcfn frame-set-child "gtk_frame_set_child" [:pointer :pointer] :void)
+
+(defcfn grid-new "gtk_grid_new" [] :pointer)
+(defcfn grid-attach "gtk_grid_attach" [:pointer :pointer :int :int :int :int] :void)
+(defcfn grid-remove "gtk_grid_remove" [:pointer :pointer] :void)
+(defcfn grid-set-row-spacing "gtk_grid_set_row_spacing" [:pointer :int] :void)
+(defcfn grid-set-column-spacing "gtk_grid_set_column_spacing" [:pointer :int] :void)
+(defcfn grid-set-row-homogeneous "gtk_grid_set_row_homogeneous" [:pointer :int] :void)
+(defcfn grid-set-column-homogeneous "gtk_grid_set_column_homogeneous" [:pointer :int] :void)
+;; NOTE: re-placing an already-attached child would need the
+;; GtkGridLayoutChild object (get-layout-manager + the layout-child setters)
+;; and fixed_move for the same on :fixed -- but the current renderer has no
+;; child-prop-change path, so those calls would be dead. Cell placement is
+;; read at append; see docs/gallery-port.md and limitations.md.
+
+(defcfn fixed-new "gtk_fixed_new" [] :pointer)
+(defcfn fixed-put "gtk_fixed_put" [:pointer :pointer :double :double] :void)
+(defcfn fixed-remove "gtk_fixed_remove" [:pointer :pointer] :void)
+
+(defcfn paned-new "gtk_paned_new" [:int] :pointer)
+(defcfn paned-set-position "gtk_paned_set_position" [:pointer :int] :void)
+(defcfn paned-get-position "gtk_paned_get_position" [:pointer] :int)
+(defcfn paned-set-wide-handle "gtk_paned_set_wide_handle" [:pointer :int] :void)
+(defcfn paned-set-start-child "gtk_paned_set_start_child" [:pointer :pointer] :void)
+(defcfn paned-set-end-child "gtk_paned_set_end_child" [:pointer :pointer] :void)
+
+(defcfn expander-new "gtk_expander_new" [:pointer] :pointer)
+(defcfn expander-set-label "gtk_expander_set_label" [:pointer :string] :void)
+(defcfn expander-set-expanded "gtk_expander_set_expanded" [:pointer :int] :void)
+(defcfn expander-get-expanded "gtk_expander_get_expanded" [:pointer] :int)
+(defcfn expander-set-child "gtk_expander_set_child" [:pointer :pointer] :void)
+
+(defcfn viewport-new "gtk_viewport_new" [:pointer :pointer] :pointer)
+(defcfn viewport-set-child "gtk_viewport_set_child" [:pointer :pointer] :void)
+(defcfn viewport-set-scroll-to-focus "gtk_viewport_set_scroll_to_focus" [:pointer :int] :void)
+
+(defcfn scrollbar-new "gtk_scrollbar_new" [:int :pointer] :pointer)
+(defcfn scrollbar-get-adjustment "gtk_scrollbar_get_adjustment" [:pointer] :pointer)
+
+;; -- list and flow containers (gallery port batch 2: lists) ------------------
+;; GType name of an instance -- how the :on-selected signal dispatches between
+;; GtkListBox's row-selected and GtkFlowBox's selected-children-changed.
+(defcfn type-name-from-instance "g_type_name_from_instance" [:pointer] :string)
+
+(defcfn list-box-new "gtk_list_box_new" [] :pointer)
+(defcfn list-box-append "gtk_list_box_append" [:pointer :pointer] :void)
+(defcfn list-box-remove "gtk_list_box_remove" [:pointer :pointer] :void)
+;; the wrapper row GTK put around a bare list-box child, among other uses
+(defcfn widget-get-parent "gtk_widget_get_parent" [:pointer] :pointer)
+(defcfn list-box-set-selection-mode "gtk_list_box_set_selection_mode" [:pointer :int] :void)
+(defcfn list-box-set-show-separators "gtk_list_box_set_show_separators" [:pointer :int] :void)
+(defcfn list-box-get-row-at-index "gtk_list_box_get_row_at_index" [:pointer :int] :pointer)
+(defcfn list-box-select-row "gtk_list_box_select_row" [:pointer :pointer] :void)
+(defcfn list-box-unselect-all "gtk_list_box_unselect_all" [:pointer] :void)
+(defcfn list-box-row-new "gtk_list_box_row_new" [] :pointer)
+(defcfn list-box-row-set-child "gtk_list_box_row_set_child" [:pointer :pointer] :void)
+(defcfn list-box-row-set-selectable "gtk_list_box_row_set_selectable" [:pointer :int] :void)
+(defcfn list-box-row-set-activatable "gtk_list_box_row_set_activatable" [:pointer :int] :void)
+(defcfn list-box-row-get-index "gtk_list_box_row_get_index" [:pointer] :int)
+
+(defcfn flow-box-new "gtk_flow_box_new" [] :pointer)
+;; insert with index -1 appends at the end
+(defcfn flow-box-insert "gtk_flow_box_insert" [:pointer :pointer :int] :void)
+(defcfn flow-box-remove "gtk_flow_box_remove" [:pointer :pointer] :void)
+(defcfn flow-box-set-selection-mode "gtk_flow_box_set_selection_mode" [:pointer :int] :void)
+(defcfn flow-box-get-selection-mode "gtk_flow_box_get_selection_mode" [:pointer] :int)
+(defcfn flow-box-set-min-children-per-line "gtk_flow_box_set_min_children_per_line" [:pointer :int] :void)
+(defcfn flow-box-set-max-children-per-line "gtk_flow_box_set_max_children_per_line" [:pointer :int] :void)
+(defcfn flow-box-set-row-spacing "gtk_flow_box_set_row_spacing" [:pointer :int] :void)
+(defcfn flow-box-set-column-spacing "gtk_flow_box_set_column_spacing" [:pointer :int] :void)
+(defcfn flow-box-set-homogeneous "gtk_flow_box_set_homogeneous" [:pointer :int] :void)
+(defcfn flow-box-get-child-at-index "gtk_flow_box_get_child_at_index" [:pointer :int] :pointer)
+(defcfn flow-box-select-child "gtk_flow_box_select_child" [:pointer :pointer] :void)
+(defcfn flow-box-unselect-all "gtk_flow_box_unselect_all" [:pointer] :void)
+(defcfn flow-box-child-new "gtk_flow_box_child_new" [] :pointer)
+(defcfn flow-box-child-set-child "gtk_flow_box_child_set_child" [:pointer :pointer] :void)
+(defcfn flow-box-child-is-selected "gtk_flow_box_child_is_selected" [:pointer] :int)
+
+;; ---- stack / notebook (gallery port batch 3) -------------------------------
+;; GtkStackSidebar still ships in this GTK4 build (nm -D confirms), so
+;; :stack-sidebar stays a core tag; nothing here needs libadwaita.
+(defcfn stack-new "gtk_stack_new" [] :pointer)
+(defcfn stack-add-child "gtk_stack_add_child" [:pointer :pointer] :void)
+(defcfn stack-add-titled "gtk_stack_add_titled" [:pointer :pointer :string :string] :void)
+(defcfn stack-remove "gtk_stack_remove" [:pointer :pointer] :void)
+(defcfn stack-get-page "gtk_stack_get_page" [:pointer :pointer] :pointer)
+(defcfn stack-get-child-by-name "gtk_stack_get_child_by_name" [:pointer :string] :pointer)
+(defcfn stack-set-visible-child-name "gtk_stack_set_visible_child_name" [:pointer :string] :void)
+(defcfn stack-get-visible-child-name "gtk_stack_get_visible_child_name" [:pointer] :string)
+(defcfn stack-set-transition-type "gtk_stack_set_transition_type" [:pointer :int] :void)
+(defcfn stack-set-transition-duration "gtk_stack_set_transition_duration" [:pointer :int] :void)
+(defcfn stack-set-hhomogeneous "gtk_stack_set_hhomogeneous" [:pointer :int] :void)
+(defcfn stack-set-vhomogeneous "gtk_stack_set_vhomogeneous" [:pointer :int] :void)
+(defcfn stack-page-set-title "gtk_stack_page_set_title" [:pointer :string] :void)
+(defcfn stack-page-set-icon-name "gtk_stack_page_set_icon_name" [:pointer :string] :void)
+(defcfn stack-switcher-new "gtk_stack_switcher_new" [] :pointer)
+(defcfn stack-switcher-set-stack "gtk_stack_switcher_set_stack" [:pointer :pointer] :void)
+(defcfn stack-switcher-get-stack "gtk_stack_switcher_get_stack" [:pointer] :pointer)
+(defcfn stack-sidebar-new "gtk_stack_sidebar_new" [] :pointer)
+(defcfn stack-sidebar-set-stack "gtk_stack_sidebar_set_stack" [:pointer :pointer] :void)
+(defcfn stack-sidebar-get-stack "gtk_stack_sidebar_get_stack" [:pointer] :pointer)
+(defcfn notebook-new "gtk_notebook_new" [] :pointer)
+(defcfn notebook-append-page "gtk_notebook_append_page" [:pointer :pointer :pointer] :int)
+(defcfn notebook-remove-page "gtk_notebook_remove_page" [:pointer :int] :void)
+(defcfn notebook-set-current-page "gtk_notebook_set_current_page" [:pointer :int] :void)
+(defcfn notebook-set-tab-pos "gtk_notebook_set_tab_pos" [:pointer :int] :void)
+(defcfn notebook-page-num "gtk_notebook_page_num" [:pointer :pointer] :int)
+
+;; ---- buttons, toggles, chrome, status (gallery port batch 4) ---------------
+;; :toggle maps to GtkToggleButton (the signed-off decision -- :check keeps
+;; GtkCheckButton). :link gets set_visited though the PR skipped it: the
+;; agreed tag table promises it. strv-builder is shared by :scale-button
+;; :icons and (batch 6) :about-dialog :authors -- g_strv_builder_end copies
+;; nothing, the caller frees the result with g_strfreev.
+(defcfn toggle-button-new "gtk_toggle_button_new" [] :pointer)
+(defcfn toggle-button-new-with-label "gtk_toggle_button_new_with_label" [:string] :pointer)
+(defcfn toggle-button-set-active "gtk_toggle_button_set_active" [:pointer :int] :void)
+(defcfn toggle-button-get-active "gtk_toggle_button_get_active" [:pointer] :int)
+(defcfn switch-new "gtk_switch_new" [] :pointer)
+(defcfn switch-set-active "gtk_switch_set_active" [:pointer :int] :void)
+(defcfn switch-get-active "gtk_switch_get_active" [:pointer] :int)
+(defcfn scale-button-new "gtk_scale_button_new" [:double :double :double :pointer] :pointer)
+(defcfn scale-button-get-adjustment "gtk_scale_button_get_adjustment" [:pointer] :pointer)
+(defcfn scale-button-get-value "gtk_scale_button_get_value" [:pointer] :double)
+(defcfn scale-button-set-icons "gtk_scale_button_set_icons" [:pointer :pointer] :void)
+(defcfn strv-builder-new "g_strv_builder_new" [] :pointer)
+(defcfn strv-builder-add "g_strv_builder_add" [:pointer :string] :void)
+(defcfn strv-builder-end "g_strv_builder_end" [:pointer] :pointer)
+(defcfn strv-builder-unref "g_strv_builder_unref" [:pointer] :void)
+(defcfn strfreev "g_strfreev" [:pointer] :void)
+(defcfn adjustment-configure "gtk_adjustment_configure"
+  [:pointer :double :double :double :double :double :double] :void)
+(defcfn action-bar-new "gtk_action_bar_new" [] :pointer)
+(defcfn action-bar-pack-start "gtk_action_bar_pack_start" [:pointer :pointer] :void)
+(defcfn action-bar-pack-end "gtk_action_bar_pack_end" [:pointer :pointer] :void)
+(defcfn action-bar-set-center-widget "gtk_action_bar_set_center_widget" [:pointer :pointer] :void)
+(defcfn action-bar-remove "gtk_action_bar_remove" [:pointer :pointer] :void)
+(defcfn action-bar-set-revealed "gtk_action_bar_set_revealed" [:pointer :int] :void)
+(defcfn window-controls-new "gtk_window_controls_new" [:int] :pointer)
+(defcfn window-controls-set-side "gtk_window_controls_set_side" [:pointer :int] :void)
+(defcfn window-controls-set-decoration-layout "gtk_window_controls_set_decoration_layout"
+  [:pointer :string] :void)
+(defcfn window-handle-new "gtk_window_handle_new" [] :pointer)
+(defcfn window-handle-set-child "gtk_window_handle_set_child" [:pointer :pointer] :void)
+(defcfn window-handle-get-child "gtk_window_handle_get_child" [:pointer] :pointer)
+(defcfn progress-bar-new "gtk_progress_bar_new" [] :pointer)
+(defcfn progress-bar-set-fraction "gtk_progress_bar_set_fraction" [:pointer :double] :void)
+(defcfn progress-bar-set-show-text "gtk_progress_bar_set_show_text" [:pointer :int] :void)
+(defcfn progress-bar-set-text "gtk_progress_bar_set_text" [:pointer :string] :void)
+(defcfn link-button-new "gtk_link_button_new" [:string] :pointer)
+(defcfn link-button-set-uri "gtk_link_button_set_uri" [:pointer :string] :void)
+(defcfn link-button-get-uri "gtk_link_button_get_uri" [:pointer] :string)
+(defcfn link-button-set-visited "gtk_link_button_set_visited" [:pointer :int] :void)
+;; generic GObject string-property setter: some labels/placeholders have no
+;; dedicated setter in this GTK (GtkLinkButton :label lives on the button's
+;; "label" property; the new_with_label C form takes (uri, label), not label).
+;; The variadic :& form counts the NULL terminator: always pass (w name s nil).
+(defcfn object-set-string "g_object_set" [:pointer :string :& :string :pointer] :void)
+
+;; -- entries (gallery port batch 5) --------------------------------------------
+;; password- and search-entry are GtkEditables like :entry: :value/:editable go
+;; through the editable interface, :placeholder through the "placeholder-text"
+;; property with object-set-string (no dedicated setter on the interfaces).
+(defcfn password-entry-new "gtk_password_entry_new" [] :pointer)
+(defcfn password-entry-set-show-peek-icon "gtk_password_entry_set_show_peek_icon" [:pointer :int] :void)
+(defcfn password-entry-get-show-peek-icon "gtk_password_entry_get_show_peek_icon" [:pointer] :int)
+(defcfn search-entry-new "gtk_search_entry_new" [] :pointer)
+(defcfn editable-set-editable "gtk_editable_set_editable" [:pointer :int] :void)
+(defcfn editable-get-editable "gtk_editable_get_editable" [:pointer] :int)
+;; the label that turns into an entry on double-click; editing arrives as a
+;; property notification, the state is read back with get-editing
+(defcfn editable-label-new "gtk_editable_label_new" [:string] :pointer)
+(defcfn editable-label-get-editing "gtk_editable_label_get_editing" [:pointer] :int)
+(defcfn editable-label-start-editing "gtk_editable_label_start_editing" [:pointer] :void)
+;; stop_editing carries the commit flag: 1 keeps the typed text, 0 reverts it
+(defcfn editable-label-stop-editing "gtk_editable_label_stop_editing" [:pointer :int] :void)
+;; the fill-the-space text widget; every prop has a setter and no getter, so
+;; tests read the properties back through g_object_get
+(defcfn inscription-new "gtk_inscription_new" [:string] :pointer)
+(defcfn inscription-set-text "gtk_inscription_set_text" [:pointer :string] :void)
+(defcfn inscription-set-min-chars "gtk_inscription_set_min_chars" [:pointer :int] :void)
+(defcfn inscription-set-nat-chars "gtk_inscription_set_nat_chars" [:pointer :int] :void)
+(defcfn inscription-set-nat-lines "gtk_inscription_set_nat_lines" [:pointer :int] :void)
+(defcfn inscription-set-text-overflow "gtk_inscription_set_text_overflow" [:pointer :int] :void)
+(defcfn inscription-set-wrap-mode "gtk_inscription_set_wrap_mode" [:pointer :int] :void)
+(defcfn inscription-set-xalign "gtk_inscription_set_xalign" [:pointer :float] :void)
+;; the number entry: range arrives at construction (the adjustment is
+;; construct-only), later bounds moves go through adjustment-configure
+(defcfn spin-button-new-with-range "gtk_spin_button_new_with_range" [:double :double :double] :pointer)
+(defcfn spin-button-get-adjustment "gtk_spin_button_get_adjustment" [:pointer] :pointer)
+(defcfn spin-button-set-value "gtk_spin_button_set_value" [:pointer :double] :void)
+(defcfn spin-button-get-value "gtk_spin_button_get_value" [:pointer] :double)
+(defcfn spin-button-get-value-as-int "gtk_spin_button_get_value_as_int" [:pointer] :long)
+(defcfn spin-button-set-digits "gtk_spin_button_set_digits" [:pointer :int] :void)
+(defcfn spin-button-get-digits "gtk_spin_button_get_digits" [:pointer] :int)
+(defcfn spin-button-set-numeric "gtk_spin_button_set_numeric" [:pointer :int] :void)
+(defcfn spin-button-set-wrap "gtk_spin_button_set_wrap" [:pointer :int] :void)
+(defcfn adjustment-get-page-increment "gtk_adjustment_get_page_increment" [:pointer] :double)
+
+;; -- pickers and dialogs (gallery port batch 6) -------------------------------
+;; the drop-down: a model + expression at construction; :strings builds the
+;; GtkStringList, hands it over, and drops our ref (a GListModel is a plain
+;; GObject -- not floating -- so set-model took its own)
+(defcfn drop-down-new "gtk_drop_down_new" [:pointer :pointer] :pointer)
+(defcfn drop-down-set-model "gtk_drop_down_set_model" [:pointer :pointer] :void)
+(defcfn drop-down-set-selected "gtk_drop_down_set_selected" [:pointer :int] :void)
+(defcfn drop-down-get-selected "gtk_drop_down_get_selected" [:pointer] :int)
+(defcfn string-list-new "gtk_string_list_new" [:pointer] :pointer)
+(defcfn string-list-append "gtk_string_list_append" [:pointer :string] :void)
+;; color- and font-button each build their dialog up front (the ctor takes it)
+;; and expose it through get-dialog, which is how the :dialog map is applied
+(defcfn color-dialog-new "gtk_color_dialog_new" [] :pointer)
+(defcfn color-dialog-set-title "gtk_color_dialog_set_title" [:pointer :string] :void)
+(defcfn color-dialog-set-with-alpha "gtk_color_dialog_set_with_alpha" [:pointer :int] :void)
+(defcfn color-dialog-button-new "gtk_color_dialog_button_new" [:pointer] :pointer)
+(defcfn color-dialog-button-get-dialog "gtk_color_dialog_button_get_dialog" [:pointer] :pointer)
+;; GdkRGBA is four floats; get-rgba hands back an internal pointer valid
+;; while the button lives, so read 16 bytes immediately
+(defcfn color-dialog-button-set-rgba "gtk_color_dialog_button_set_rgba" [:pointer :pointer] :void)
+(defcfn color-dialog-button-get-rgba "gtk_color_dialog_button_get_rgba" [:pointer] :pointer)
+(defcfn font-dialog-new "gtk_font_dialog_new" [] :pointer)
+(defcfn font-dialog-set-title "gtk_font_dialog_set_title" [:pointer :string] :void)
+(defcfn font-dialog-button-new "gtk_font_dialog_button_new" [:pointer] :pointer)
+(defcfn font-dialog-button-get-dialog "gtk_font_dialog_button_get_dialog" [:pointer] :pointer)
+(defcfn font-dialog-button-set-font-desc "gtk_font_dialog_button_set_font_desc" [:pointer :pointer] :void)
+(defcfn font-dialog-button-get-font-desc "gtk_font_dialog_button_get_font_desc" [:pointer] :pointer)
+;; pango font descriptions: from-string is ours to free, to-string is ours to
+;; g_free (pango-1.0 is loaded at the top of this namespace -- Windows)
+(defcfn font-desc-from-string "pango_font_description_from_string" [:string] :pointer)
+(defcfn font-desc-to-string "pango_font_description_to_string" [:pointer] :pointer)
+(defcfn font-desc-free "pango_font_description_free" [:pointer] :void)
+(defcfn free "g_free" [:pointer] :void)
+(defcfn emoji-chooser-new "gtk_emoji_chooser_new" [] :pointer)
+;; the about dialog cannot be embedded: the tag builds a placeholder box and
+;; stashes the dialog on it with object-set-data-full, keyed by name
+(defcfn about-dialog-new "gtk_about_dialog_new" [] :pointer)
+(defcfn about-dialog-set-program-name "gtk_about_dialog_set_program_name" [:pointer :string] :void)
+(defcfn about-dialog-set-version "gtk_about_dialog_set_version" [:pointer :string] :void)
+(defcfn about-dialog-set-comments "gtk_about_dialog_set_comments" [:pointer :string] :void)
+(defcfn about-dialog-set-website "gtk_about_dialog_set_website" [:pointer :string] :void)
+(defcfn about-dialog-set-authors "gtk_about_dialog_set_authors" [:pointer :pointer] :void)
+(defcfn about-dialog-set-license-type "gtk_about_dialog_set_license_type" [:pointer :int] :void)
+(defcfn object-set-data-full "g_object_set_data_full" [:pointer :string :pointer :pointer] :void)
+(defcfn object-get-data "g_object_get_data" [:pointer :string] :pointer)
+(defcfn window-set-modal "gtk_window_set_modal" [:pointer :int] :void)
+(defcfn window-set-transient-for "gtk_window_set_transient_for" [:pointer :pointer] :void)
+(defcfn window-set-destroy-with-parent "gtk_window_set_destroy_with_parent" [:pointer :int] :void)
+;; (no window-hide: gtk_window_hide was removed from this GTK 4.22 -- measured
+;;  with nm -D; hiding a window is gtk_widget_set_visible false, already bound)
+(defcfn search-bar-new "gtk_search_bar_new" [] :pointer)
+(defcfn search-bar-set-child "gtk_search_bar_set_child" [:pointer :pointer] :void)
+(defcfn search-bar-set-search-mode "gtk_search_bar_set_search_mode" [:pointer :int] :void)
+(defcfn search-bar-get-search-mode "gtk_search_bar_get_search_mode" [:pointer] :int)
+(defcfn search-bar-set-show-close-button "gtk_search_bar_set_show_close_button" [:pointer :int] :void)
 
 ;; -- snapshot to png (gtkiccup.dev/screenshot!) -----------------------------------
 (defcfn widget-paintable-new "gtk_widget_paintable_new" [:pointer] :pointer)
@@ -380,6 +660,26 @@
    horizontal strip wants: the scrollbar is not the user's, it is the app's."
   {:always 0 :automatic 1 :never 2 :external 3})
 
+(def selection-mode
+  "GtkSelectionMode values, used by :list-box and :flow-box :selection-mode."
+  {:none 0 :single 1 :browse 2 :multiple 3})
+
+(def position
+  "GtkPositionType values, used by :notebook :tab-pos."
+  {:left 0 :right 1 :top 2 :bottom 3})
+
+(def stack-transition
+  "GtkStackTransitionType values, read from the typelib (dev/enum.clj), used
+   by :stack :transition-type."
+  {:none 0 :crossfade 1 :slide-right 2 :slide-left 3 :slide-up 4 :slide-down 5
+   :slide-left-right 6 :slide-up-down 7})
+
+(def pack-type
+  "GtkPackType values (measured from the typelib), used by :window-controls
+   :side. :action-bar takes no enum: its slots are named by :slot on the
+   child and dispatched in the spec's append."
+  {:start 0 :end 1})
+
 (def ellipsize
   "PangoEllipsizeMode. :middle is what card titles and rows use -- the middle
    of a title is the part you can afford to lose."
@@ -400,6 +700,20 @@
    PangoWrapMode above: here NONE is 0 and every other mode moves up by one."
   {:none 0 :char 1 :word 2 :word-char 3})
 
+(def inscription-overflow
+  "GtkInscriptionOverflow, what :inscription :text-overflow takes. Read off
+   the typelib with `bb dev/enum.clj Gtk InscriptionOverflow 4.0`."
+  {:clip 0 :ellipsize-start 1 :ellipsize-middle 2 :ellipsize-end 3})
+
+(def license-type
+  "GtkLicense nicknames (the enum's get_type is gtk_license_get_type; not in
+   the typelib under that name, so measured through g_type_class_ref on a real
+   GEnumClass -- :mit-x11 is 7, the PR's guess of 8 was wrong)."
+  {:unknown 0 :custom 1 :gpl-2-0 2 :gpl-3-0 3 :lgpl-2-1 4 :lgpl-3-0 5
+   :bsd 6 :mit-x11 7 :artistic 8 :gpl-2-0-only 9 :gpl-3-0-only 10
+   :lgpl-2-1-only 11 :lgpl-3-0-only 12 :agpl-3-0 13 :agpl-3-0-only 14
+   :bsd-3 15 :apache-2-0 16 :mpl-2-0 17 :0bsd 18})
+
 (def natural-wrap
   "GtkNaturalWrapMode: how a wrapping label computes its NATURAL size (never
    the wrapping itself). :inherit (0, GTK's default) follows the wrap mode;
@@ -411,11 +725,12 @@
 (def overflow
   "GtkOverflow. :hidden is what makes border-radius clip a picture: without it
    a rounded cover shows square corners."
-  {:visible 0 :hidden 1 :mask 2})
+  {:visible 0 :hidden 1})
 
 (def direction
-  "GtkTextDirection."
-  {:ltr 0 :rtl 1})
+  "GtkTextDirection. :none means no direction of its own: the widget follows
+   the default one, which GTK takes from the locale."
+  {:none 0 :ltr 1 :rtl 2})
 
 (def content-fit
   "GtkContentFit -- what a picture does with the space it is given. :cover is

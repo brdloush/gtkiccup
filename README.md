@@ -51,9 +51,9 @@ GTK widgets, and keeps them up to date as the state changes.
 - **No JVM, no build step, no generated bindings.** babashka calls the GTK C
   library directly through its FFI. A `.clj` file is the whole app.
 - **Starts fast, idles at zero.** A window renders about 30 ms after `run` is
-  called, whole process to process in a fifth of a second. An idle app uses
-  0.00% of a core: the main loop blocks until GTK or
-  your state has something to do.
+  called, and the whole process -- start, first frame, exit -- takes under a
+  fifth of a second. An idle app uses 0.00% of a core: the main loop blocks
+  until GTK or your state has something to do.
 - **The REPL works on a live window.** Change state or redefine a view and the
   open window updates. Widgets are patched in place, so focus and half-typed
   text survive.
@@ -86,13 +86,14 @@ Two posts made this possible, and are worth reading first:
 
 | | |
 | --- | --- |
-| library | about 3,500 lines of Clojure, libadwaita support and dev tools included (`wc -l src/gtkiccup/*.clj`) |
+| library | about 5,000 lines of Clojure, libadwaita support and dev tools included (`wc -l src/gtkiccup/*.clj`) |
 | dependencies | one: Replicant, pure `.cljc` with no dependencies of its own |
-| memory | about 230 MB resident for a small app (`bb counter`, read out of `/proc`). Most of it is the babashka binary and GTK itself -- bare `bb` sits at 69 MB. `bb -Xmx96m` saved 37 MB on the monitor |
+| memory | about 225 MB resident for a small app (`bb counter`, read out of `/proc`). Most of it is the babashka binary and GTK itself -- bare `bb` sits at 69 MB. `bb -Xmx96m` saved 37 MB on the monitor |
 | CPU when idle | 0.00% of a core (`bb counter`, sampled over six seconds from `/proc/<pid>/stat`) |
-| time to a window | 31 ms from `run` to the first render; 203 ms for the whole process |
+| time to a window | 31 ms from `run` to the first render; about 185 ms for the whole process, from start to the first painted frame to exit |
 
-Measured on Linux x86-64 with GTK 4.22 and babashka 1.13.222.
+Measured on Linux x86-64 with GTK 4.22 and babashka 1.13.232, inside the
+headless cage (`scripts/headless`).
 
 ## Install
 
@@ -140,6 +141,7 @@ To try the examples, in a checkout of this repo:
 bb counter    # the counter above
 bb monitor    # a live system monitor
 bb weather    # a weather app, no API key
+bb bmi        # a BMI calculator
 bb deck examples/talk.md   # a markdown slide presenter
 bb tasks      # everything else
 ```
@@ -151,6 +153,7 @@ bb tasks      # everything else
 | [Examples](docs/examples.md) | the example apps, what each one proves, and what they cost to run |
 | [Widgets and props](docs/widgets.md) | every tag and prop, keyboard input, text children, keys, lifecycle hooks, data handlers, libadwaita |
 | [REPL workflow and dev helpers](docs/repl.md) | reshaping a running window, threads, gotchas, auto-refresh and file watching |
+| [REPL-driven development](docs/repl-driven-dev.md) | the day-to-day loop: try it live, check it, save it; and the traps, from wrong-thread crashes to FFI signatures |
 | [Working with a page](docs/state.md) | where the atom is deref-ed, pure children, the near-static exception |
 | [Desktop integration](docs/desktop-integration.md) | app id, name and icon, so the window is not just "bb" |
 | [How it works](docs/internals.md) | the namespaces, the renderer, the main loop, error recovery, extension points |

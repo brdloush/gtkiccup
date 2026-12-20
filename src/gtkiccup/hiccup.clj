@@ -31,19 +31,20 @@
 ;; ---------------------------------------------------------------------------
 ;;
 ;; Replicant diffs by walking the tree and short-circuiting a whole subtree when
-;; a child is `identical?` to what is already mounted. A component is therefore
+;; a child is `=` to what is already mounted. A component is therefore
 ;; "free" while its rendered form is `=` across renders -- no per-component
 ;; memo table needed. Two mechanisms give that:
 ;;
 ;;   - late-bound ALIASES (see `gtkiccup.alias`): a registered qualified-keyword
 ;;     tag passes through `normalize` as raw data, and `reconcile` re-runs the
-;;     body only when the attrs change. This replaces the `h/memoized` ritual.
+;;     body only when the node (attrs or children) changes. This replaces the
+;;     `h/memoized` ritual.
 ;;   - the DATA-HANDLER cache below: an event handler written as data
 ;;     ({:on-click [:thing/do 3]}) resolves to a cached fn keyed on [prop data],
 ;;     so two renders of an unchanged row produce the IDENTICAL fn object and the
 ;;     row stays `=`. The fn resolves @dispatch only at click time.
 ;;
-;; The caches are LRU with a shared byte budget so a large live page (thousands
+;; The cache is LRU with a byte budget so a large live page (thousands
 ;; of distinct [prop data] rows, each ~40KB of retained value + key) cannot
 ;; overrun the heap; the on-screen hot set is re-accessed every render and ages
 ;; out last.
@@ -223,12 +224,13 @@
    A qualified-keyword tag registered with `gtkiccup.alias/register-alias!` is
    NOT walked: it passes through as data `{:tag kw :props props :children kids}`
    with its children kept RAW -- they are inputs to the late-bound expansion,
-   which `reconcile` runs only when the attrs change. An unregistered qualified
-   keyword keeps erroring as an unknown widget (typo protection at emit time).
+   which `reconcile` runs only when the node (attrs or children) changes. An
+   unregistered qualified keyword keeps erroring as an unknown widget (typo
+   protection at emit time).
 
    Expansions of function components are re-run every render: the caching that
    once lived here (`h/memoized`) is gone -- unchanged subtrees short-circuit on
-   `identical?` at the Replicant level, and the row/card components are now
+   `=` at the Replicant level, and the row/card components are now
    late-bound aliases (see `gtkiccup.alias`). See the note at the top of this
    namespace."
   ([form] (normalize form nil))
@@ -377,13 +379,16 @@
   ([node] (or (:replicant/cached node) (->replicant node @w/signals)))
   ([{:keys [tag props children]} signals]
    (if (ga/registered? tag)
-     (into [tag props] children)
+     ;; :key keys an alias node too -- Replicant reads only :replicant/key.
+     ;; :key itself stays in the attrs, which the alias fn may read.
+     (into [tag (cond-> props (contains? props :key) (assoc :replicant/key (:key props)))]
+           children)
      (into [tag (->attrs props signals)]
            (map #(or (:replicant/cached %) (->replicant % signals)))
            children))))
 
 (defn- expand-alias
-  "The wrapper Replicant calls for a registered alias when its attrs changed.
+  "The wrapper Replicant calls for a registered alias when its node changed.
    Runs the user fn, then hands the result through the SAME prop pipeline a
    top-level node gets -- `normalize` + `->replicant` -- but at EXPANSION time,
    inside reconcile, under the renderer's current `*defer-hook*` binding (so a
@@ -406,8 +411,8 @@
    render from the raw `gtkiccup.alias/aliases` registry, each fn wrapped in
    `expand-alias`. Replicant looks aliases up BY KEYWORD (never by fn identity),
    so allocating these closures per render is invisible to `unchanged?`: the
-   alias NODE keys on the keyword, so a re-register or a per-render closure does
-   not churn the cache."
+   alias node is compared as data (tag, attrs, children), so a re-register or a
+   per-render closure does not churn the cache."
   []
   (into {}
         (map (fn [[k f]] [k (fn [attrs children] (expand-alias k f attrs children))]))

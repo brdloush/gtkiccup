@@ -4,7 +4,7 @@
 
    Three ways to get a redefined view onto the screen. Pick one; they compose.
 
-     (dev/auto-refresh!)      ; re-render on a timer. no rules, catches everything
+     (dev/auto-refresh!)      ; re-render on a timer. no rules
      (dev/watch-ns! 'todo)    ; re-render when any fn in the ns is redefined
      (dev/defview home [st]   ; same, but armed at definition time
        [:vbox {} ...])
@@ -87,8 +87,12 @@
    no rules: it catches a redefined view, a redefined nested component, a whole
    namespace reload, a changed top-level value.
 
-   A no-op re-render of ~90 widgets costs about 0.3 ms, so at the default 100 ms
-   this is well under 1% of a core.
+   A no-op re-render of ~90 widgets costs about 0.25 ms, but a render every
+   100 ms costs more: a 91-widget window measured about 2% of a core with this
+   on. A dev tool, not something to leave running.
+
+   It cannot reach an alias whose attrs did not change: that alias keeps its
+   cached body, re-render or not.
 
    The catch: your view fns now run 10 times a second. Keep them pure -- a
    `println` or a `swap!` inside a view will fire continuously."
@@ -138,8 +142,8 @@
 
    Two things to know. `load-file` re-runs the file's top-level forms, so a
    top-level `(def state (r/atom ...))` is rebuilt on every save -- use `defonce`
-   for anything you want to survive, or keep state inside the fn that `run`
-   closes over, which is what the todo example does. And keep `ui/run` itself
+   for anything you want to survive, as the todo example does, or keep state
+   inside the fn that `run` closes over. And keep `ui/run` itself
    out of the top level, or a save will open a second window."
   [& paths]
   (let [paths (or (seq paths) ["src" "examples"])

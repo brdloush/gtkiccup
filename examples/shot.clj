@@ -14,14 +14,16 @@
    on your own display instead, at its scale, and the window manager decides
    the final size.
 
-   `bb shot [monitor|weather|deck] [path]`"
+   `bb shot [monitor|weather|deck|gallery|bmi] [path]`"
   (:require [babashka.fs :as fs]
             [clojure.edn :as edn]
             [gtkiccup.adw :as adw]
             [gtkiccup.core :as ui]
             [gtkiccup.dev :as dev]
             [wl-output]
+            [bmi]
             [deck]
+            [gallery.main :as gallery]
             [monitor]
             [weather]))
 
@@ -36,6 +38,16 @@
               :app   (fn [] (monitor/app))
               :css   (fn [] monitor/css)
               :overlay! (fn [w] (reset! monitor/overlay w))}
+   "bmi"     {:path "docs/images/bmi.png"
+              :title "BMI"
+              :size [460 600]
+              :settle 800
+              ;; overweight: the yellow band, and advice with a number in it
+              :start (fn [] (reset! bmi/state {:system :metric :height 178 :weight 84})
+                       (fn []))
+              :app   (fn [] #'bmi/home)
+              :css   (fn [] bmi/css)
+              :overlay! (fn [_] nil)}
    "deck"    {:path "docs/images/deck.png"
               :title "Deck"
               :size [900 620]
@@ -46,6 +58,27 @@
                        (fn []))
               :app   (fn [] (deck/app))
               :css   (fn [] deck/css)
+              :overlay! (fn [_] nil)}
+   "gallery" {:path "docs/images/gallery.png"
+              :title "gtkiccup widget gallery"
+              ;; matches gallery/window-size, so the headless output is exactly
+              ;; the window the app opens at
+              :size [1100 720]
+              :settle 700
+              ;; the pickers section packs the most per square: the color and
+              ;; font dialog buttons, the emoji chooser and the about dialog.
+              ;; (The emoji chooser is the popover of a menu button: the shot
+              ;; shows the button, not the closed popover.)
+              ;; the gallery's handlers are data ([[:select]] and friends), so
+              ;; its dispatch has to be installed before anything is rendered --
+              ;; and shot.clj requires deck/monitor/weather, each of which
+              ;; installs its own at load time, so this is the only place the
+              ;; gallery's own gets in.
+              :start (fn [] (gallery/prepare!)
+                       (swap! gallery/state assoc :selected :pickers)
+                       (fn []))
+              :app   (fn [] (gallery/app))
+              :css   (fn [] gallery/css)
               :overlay! (fn [_] nil)}
    "weather" {:path "docs/images/weather.png"
               :title "Weather"
