@@ -7,21 +7,56 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 742 | `defcfn` bindings for the GTK4/GObject symbols the library uses |
+| `src/gtkiccup/ffi.clj` | 813 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 1926 | the tag and signal tables, and the props every widget takes |
-| `src/gtkiccup/hiccup.clj` | 419 | validation, text children, splicing, and the translation into Replicant's hiccup |
+| `src/gtkiccup/widgets.clj` | 1930 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
 | `src/gtkiccup/renderer.clj` | 401 | Replicant's `IRender` protocol, for GTK |
 | `src/gtkiccup/core.clj` | 330 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 139 | named widget references, kept live by the renderer |
 | `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
 | `src/gtkiccup/dev.clj` | 264 | dev-only: var watches, auto-refresh, file watching, screenshots |
-| `src/gtkiccup/adw.clj` | 671 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 74 tags in total. Core does not know it exists |
+| `src/gtkiccup/adw.clj` | 707 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 74 tags in total. Core does not know it exists |
 
 An app's own strings are its own business, so translation is not in `src/`.
 `examples/i18n.clj` is the whole mechanism -- a dictionary per language, `t`,
 and a root binding for the language in force -- and `examples/weather_i18n.clj`
 is what the weather app says in English and Czech.
+
+## Nothing native at load
+
+Requiring gtkiccup opens no library, makes no C callback and reads no
+environment variable. Each happens on first use instead:
+
+- The bindings: `gtkiccup.ffi/defcfn` is babashka.ffi's `defcfn` with a
+  `:library` fn. babashka.ffi resolves `:library` on the binding's first call,
+  and the fn derefs `gtk-libraries`, a delay that opens all four libraries. So
+  the first call of any binding opens them all -- in practice `gtk_init` in
+  `run`. The symbol is then looked up in the library that holds it, which is
+  what Windows needs (it searches only the DLL you name). `gtkiccup.adw` does
+  the same with its own delay, GTK's libraries plus libadwaita and GIO.
+- `adw_init`: `adw/initialized` is a delay, derefed by the adw window, the
+  application and every adw spec's `:ctor`.
+- The kept C callbacks (`free-notify`, `destroy-notify`, the about dialog's
+  unref notify, `drain-cb`) are delays.
+- `GTKICCUP_MEMO_BUDGET_KB` is read when the cache first needs its budget.
+- Compiled on the JVM, a binding is not even made at load: `defcfn-in`
+  expands to a fn that makes it on the first call. In a native image,
+  babashka.ffi prepares a libffi binding (every shape it has no trampoline
+  for) the moment the binding is made, and libffi cannot be called while the
+  image is built. Under babashka the macro expands to plain `ffi/defcfn` as
+  before: bb never builds an image of this code, and an interpreted wrapper
+  would cost a call frame on every GTK call. `lazy-cfn` is the same rule for
+  an app's own bindings.
+
+The reason is GraalVM `native-image`: it runs namespace loading at build time
+and stores the result in the image. A library opened then, or a callback made
+then, holds an address from the build machine; native-image refuses both. An
+environment variable read then is the build machine's. `test/lazy_load_test.clj`
+loads every namespace while `load-library`, `load-system-library` and
+`callback` throw, so a new load-time call fails the suite by name. It runs
+under babashka, so it does not see the JVM expansion of `defcfn`; a native
+build of an app (babatidal's `bb native`) is what proves that part.
 
 ## Rendering
 
@@ -91,7 +126,7 @@ Handlers written as data (`{:on-click [:thing/do 3]}`) are cached by
 no churn (a fn is `=` only to itself); that cache (the one cache left in
 hiccup) is an LRU bounded by an **estimated-bytes budget**, as its keys retain
 the data: `memo-budget-bytes`, 16 MB unless `GTKICCUP_MEMO_BUDGET_KB` says
-otherwise, and at most `memo-cache-max` (4000) entries.
+otherwise (read on first use, not at load), and at most `memo-cache-max` (4000) entries.
 `test/memo_test.clj` asserts the data-handler identity/dispatch and that plain
 fn components re-run every render (no component cache);
 `test/memo_budget_test.clj` the bound (and that the hot set is never evicted).
@@ -170,8 +205,8 @@ So each widget gets one C callback, connected once, that reads the current
 handler out of a holder atom. Re-renders just `reset!` the holder:
 
 ```clojure
-(def free-notify
-  (ffi/callback (ffi/global-arena) free-notify! [:pointer :pointer] :void))
+(def free-notify   ; a delay: no C callback is made at load
+  (delay (ffi/callback (ffi/global-arena) free-notify! [:pointer :pointer] :void)))
 
 (defn connect! [widget prop holder]
   (let [sig      (@signals prop)
@@ -206,7 +241,7 @@ handler out of a holder atom. Re-renders just `reset!` the holder:
     ;; Register before connecting so a teardown fired during connect still finds
     ;; it. user_data = cb lets free-notify locate this exact connection.
     (swap! arena->cb assoc cb arena)
-    (g/signal-connect-data target signal cb cb free-notify 0)
+    (g/signal-connect-data target signal cb cb @free-notify 0)
     (when controller
       ;; :window because key events go to the toplevel; a controller on a
       ;; widget that never takes focus would never fire

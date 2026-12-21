@@ -119,8 +119,8 @@ instead of a name.
 | `window` | Pass as `(ui/run view :window adw/window)`. |
 | `(application-window app-id)` / `(application-window)` | Pass to `run`'s `:window`: an `AdwApplicationWindow` under an `AdwApplication`. Registered non-unique, so a stuck instance cannot claim the D-Bus name; activated -- startup is emitted, which is what windows need before they can be added -- but never `g_application_run`: gtkiccup keeps pumping its own loop. `app-id` may be nil. The map carries `:app`, the app object as a lazy deref, for tests or callers wanting the pointer. |
 | `(toast! overlay msg)` / `(toast! overlay msg seconds)` | Posts a toast into a `:toast-overlay`. `seconds` defaults to 3. |
-| `specs` | The tag -> spec map, registered on load. |
-| `initialized` | `{:version "<major>.<minor>" :widgets [...]}`, the version read back out of the loaded library -- here, not in the repo, it happens to be 1.9. Requiring the namespace runs `adw_init`. |
+| `specs` | The tag -> spec map, registered on load. Each `:ctor` derefs `initialized` first, so a spec an app derives from one of these inits libadwaita too. |
+| `initialized` | A delay: deref it for `{:version "<major>.<minor>" :widgets [...]}`, the version read back out of the loaded library -- here, not in the repo, it happens to be 1.9. The first deref runs `adw_init`. Requiring the namespace does not: the first `window`, `application-window` or spec-built widget derefs it, so deref it yourself only to init earlier. |
 | `VIEW-SWITCHER-POLICY`, `ALIGN-CENTER`, and 121 `defcfn` bindings | Public too, as raw material for the specs: enum values, and the `adw_*` (plus a few GTK) C functions. Not a stable API. |
 
 ## gtkiccup.widgets
@@ -137,7 +137,7 @@ these:
 | `(report! what t)` | Prints a failure to `*err*` as `[gtk] what: message` and stores it in `last-error`, skipping a repeat of the last message. |
 | `(text-view-text widget)` | The whole text of a `:text-view`, read out of its buffer. |
 | `(install-wheel-scroll! scrolled axes)` | What `:wheel-scroll` does: a capture-phase scroll controller that moves the adjustments by hand. Returns the controller. |
-| `arena->cb` `free-notify` `destroy-notify` | The plumbing that frees a signal callback's arena when GTK drops the connection. |
+| `arena->cb` `free-notify` `destroy-notify` | The plumbing that frees a signal callback's arena when GTK drops the connection. `free-notify` and `destroy-notify` are delays of the C callback (made on first use, never at load): pass `@free-notify`. |
 
 ## gtkiccup.hiccup
 
@@ -149,7 +149,22 @@ these:
 | `*defer-hook*` | Bound by the renderer for one render, so lifecycle hooks wait until GTK is in sync. |
 | `(aliases-for-render)` | The `:aliases` map `reconcile` hands Replicant: every registered fn, wrapped so its result goes through `normalize` + `->replicant`. |
 | `(clear-memo!)` / `(memo-stats)` | Empty the data-handler cache / `{:handler-entries :handler-cost :budget-bytes}`. |
-| `memo-budget-bytes` `memo-cache-max` | The cache's bounds: 16 MB of estimated bytes (`GTKICCUP_MEMO_BUDGET_KB` overrides it) and 4000 entries. |
+| `memo-budget-bytes` `memo-cache-max` | The cache's bounds: 16 MB of estimated bytes and 4000 entries. `memo-budget-bytes` is nil by default, which means `GTKICCUP_MEMO_BUDGET_KB` (read on first use, in KB) or else 16 MB; a test sets a byte count with `alter-var-root`. |
+
+## gtkiccup.ffi
+
+The raw bindings themselves are not a stable API. What is: nothing native
+happens while the namespace loads (see [internals](internals.md#nothing-native-at-load)),
+so an app built on gtkiccup can be a GraalVM native image.
+
+| | |
+| --- | --- |
+| `gtk-libraries` | A delay of the library maps the bindings come from (gtk-4, gobject-2.0, glib-2.0, pango-1.0). The first binding call derefs it, which opens them and adds them to babashka.ffi's global search. Deref it yourself before calling a `defcfn` of your own (no `:library`) ahead of gtkiccup's first call. |
+| `(load-gtk-library short abi)` | Opens one GNOME library by its short name; on Windows it tries `<short>-<abi>.dll` and `lib<short>-<abi>.dll`. |
+| `(defcfn name sym argtypes rettype)` | babashka.ffi's plain `defcfn`, bound to `gtk-libraries`: opened on first call. Compiled on the JVM (and so in a native image), the binding itself is also made on its first call, behind a fn of the C function's arity. |
+| `(defcfn-in libs name sym argtypes rettype)` | The same for another delay of libraries -- `gtkiccup.adw` binds libadwaita this way. |
+| `(lazy-cfn lib sym argtypes rettype)` | `babashka.ffi/cfn` made on its first call: the way to bind a C function in code that a native image may initialize at build time. In babashka it is `ffi/cfn` itself. |
+| `(library-holding libs sym)` | The library in `libs` that holds the C symbol `sym` (else the first one), as a `:library` value. |
 
 ## gtkiccup.renderer
 

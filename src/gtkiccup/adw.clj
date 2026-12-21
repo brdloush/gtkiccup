@@ -30,13 +30,25 @@
 
    Slots are a plain `:slot` prop on the child, honoured by the parent's
    :append. A child with no :slot goes to the parent's main content."
-  (:require [babashka.ffi :as ffi :refer [defcfn]]
+  (:require [babashka.ffi :as ffi]
             [gtkiccup.core :as ui]
             [gtkiccup.ffi :as g]
             [gtkiccup.refs :as refs]
             [gtkiccup.widgets :as widgets]))
 
-(g/load-gtk-library "adwaita-1" 0)
+;; libadwaita, and GIO for the app object, opened on the first call of a
+;; binding below like gtkiccup.ffi's own (nothing native at load; see
+;; gtkiccup.ffi). GTK's libraries come first, so a symbol of theirs bound here
+;; is found on Windows too.
+(def ^:private libraries
+  (delay (conj @g/gtk-libraries
+               (g/load-gtk-library "adwaita-1" 0)
+               (g/load-gtk-library "gio-2.0" 0))))
+
+(defmacro ^:private defcfn
+  "A binding to a symbol in `libraries`, opened on first call."
+  [name sym argtypes rettype]
+  `(g/defcfn-in libraries ~name ~sym ~argtypes ~rettype))
 
 ;; ---------------------------------------------------------------------------
 ;; bindings
@@ -50,13 +62,11 @@
 (defcfn window-set-content "adw_window_set_content" [:pointer :pointer] :void)
 
 ;; -- application -------------------------------------------------------------
-;; The app object itself is GIO, so load it too. There is no g_application_run:
+;; The app object itself is GIO (loaded with `libraries`). There is no g_application_run:
 ;; gtkiccup keeps pumping its own loop (the recommended integration shape), and
 ;; the app is created through its GType, because calling adw_application_new
 ;; through libffi crashes in this build (the crash is inside its variadic
 ;; g_application_new fallback).
-(g/load-gtk-library "gio-2.0" 0)
-
 (defcfn application-new "adw_application_new" [] :pointer)
 (defcfn application-get-type "adw_application_get_type" [] :long)
 (defcfn application-object-new "g_object_new" [:long :pointer] :pointer)
@@ -205,10 +215,12 @@
 ;; the window, for (ui/run ... :window adw/window)
 ;; ---------------------------------------------------------------------------
 
+(declare initialized)
+
 (def window
   "Pass as (ui/run view :window adw/window). AdwWindow has no titlebar of its
    own, which is what lets an :header-bar sit flush at the top."
-  {:ctor        window-new
+  {:ctor        (fn [] @initialized (window-new))
    :set-content window-set-content})
 
 (defn application-window
@@ -232,6 +244,7 @@
                                 (fn [_ _] 0)
                                 [:pointer :pointer] :int))
          app    (delay
+                  @initialized
                   (let [a (application-object-new (application-get-type) ffi/null)]
                     (when app-id
                       (application-set-id a (str app-id)))
@@ -328,7 +341,32 @@
 ;; specs
 ;; ---------------------------------------------------------------------------
 
+(declare specs)
+
+(def initialized
+  "adw_init, run once on first use, never at load (see gtkiccup.ffi): the
+   first adw window, application or widget built derefs it. Deref it
+   yourself to init earlier. Holds {:version \"<major>.<minor>\" :widgets [...]},
+   the version read back out of the loaded library."
+  (delay
+    (adw-init)
+    {:version (str (get-major) "." (get-minor))
+     :widgets (vec (sort (keys specs)))}))
+
+(defn- init-first
+  "Every spec's :ctor runs adw_init first (once), so a widget built from a
+   spec -- here or from a spec an app derives from one -- never meets an
+   uninitialised libadwaita."
+  [m]
+  (update-vals m (fn [spec]
+                   (cond-> spec
+                     (:ctor spec) (update :ctor (fn [ctor]
+                                                  (fn [& args]
+                                                    @initialized
+                                                    (apply ctor args))))))))
+
 (def specs
+  (init-first
   {;; -- shell ---------------------------------------------------------------
    :adw-window   (merge {:ctor  (fn [_] (window-new))
                          :apply (fn [_ _ _] nil)}
@@ -634,7 +672,7 @@
                   :ctor  (fn [p] (button-new-from-icon (:icon p)))
                   :apply (fn [w p changed]
                            (when (contains? changed :icon)
-                             (button-set-icon-name w (:icon p))))}})
+                             (button-set-icon-name w (:icon p))))}}))
 
 ;; ---------------------------------------------------------------------------
 ;; install
@@ -664,8 +702,6 @@
      (toast-set-timeout t (int seconds))
      (toast-overlay-add-toast overlay t))))
 
-(defonce ^{:doc "adw_init runs once, when this namespace loads."} initialized
-  (do (adw-init)
-      (doseq [[tag spec] specs] (ui/register-widget! tag spec))
-      {:version (str (get-major) "." (get-minor))
-       :widgets (vec (sort (keys specs)))}))
+;; The tags register at load: that is plain data. adw_init itself waits for
+;; first use (`initialized`).
+(doseq [[tag spec] specs] (ui/register-widget! tag spec))

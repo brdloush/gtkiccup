@@ -51,9 +51,15 @@ and to `docs/testing.md`.
 Needs the dynamically linked babashka >= 1.13.220 and GTK4. From 1.13.221 on,
 dependencies resolve without a JVM.
 
-A binding from a library not yet loaded at the top of `ffi.clj` needs its own
-`load-gtk-library` line there. Linux finds such a symbol anyway, through GTK's
-own dependencies; Windows does not, and fails with `symbol not found`.
+A binding from a library not yet in `gtk-libraries` (the delay at the top of
+`ffi.clj`) needs its own `load-gtk-library` line there. Linux finds such a
+symbol anyway, through GTK's own dependencies; Windows does not, and fails with
+`symbol not found`. Keep loading free of native work: a library opens inside a
+delay, and a C callback kept in a `def` is a delay too (`free-notify`,
+`drain-cb`). `test/lazy_load_test.clj` loads every namespace with those calls
+refused; a GraalVM native image needs it. Bind with `defcfn`/`defcfn-in` (or
+`lazy-cfn`), never `babashka.ffi/defcfn` directly: compiled on the JVM they
+make the binding on its first call, which a native image needs too.
 
 ## REPL workflow
 

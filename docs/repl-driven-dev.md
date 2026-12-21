@@ -423,6 +423,16 @@ signature to get right, and the two can drift apart.
 grep -n '"gtk_editable_get_editable"' src/gtkiccup/ffi.clj
 ```
 
+**The GTK libraries open on first use.** Requiring gtkiccup opens nothing; the
+first gtkiccup binding call does (in a running app, `run`'s `gtk_init`). A
+`defcfn` of your own with no `:library` searches only the libraries opened so
+far, so calling it before gtkiccup's first call fails with `symbol not found`.
+Deref `gtkiccup.ffi/gtk-libraries` first, or bind it with
+`(gtkiccup.ffi/defcfn ...)`, which opens them itself. At a REPL where a window
+already ran, they are open and nothing changes. In an app that may become a
+native image, bind with `gtkiccup.ffi/lazy-cfn` rather than
+`babashka.ffi/defcfn` at load (see [internals](internals.md#nothing-native-at-load)).
+
 `defcfn` trusts you. A wrong symbol name throws (`symbol not found`), but a
 **wrong argument list** does not: at best GTK reads garbage, at worst it
 segfaults, and each segfault costs a full server restart. So verify the C

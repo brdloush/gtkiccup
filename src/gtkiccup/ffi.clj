@@ -1,7 +1,13 @@
 (ns gtkiccup.ffi
   "Raw GTK4 / GObject bindings via babashka.ffi.
-   Only the handful of symbols the POC needs."
-  (:require [babashka.ffi :as ffi :refer [defcfn]]))
+   Only the handful of symbols the POC needs.
+
+   Nothing native happens while this namespace loads: the libraries open on
+   the first call of any binding (gtk-libraries, defcfn below). That keeps
+   gtkiccup usable in a GraalVM native image, which runs namespace loading at
+   BUILD time, where opening a library or making a C callback is not allowed
+   (an address from the build machine would end up in the image)."
+  (:require [babashka.ffi :as ffi]))
 
 (defn load-gtk-library
   "Loads a GNOME library by its short name, e.g. \"gtk-4\". Windows DLLs carry
@@ -12,12 +18,77 @@
     (ffi/load-library [(str short "-" abi ".dll") (str "lib" short "-" abi ".dll")])
     (ffi/load-system-library short)))
 
-;; Linux finds a symbol in any library GTK pulled in; Windows looks only in the
-;; DLLs loaded here, so each one a binding below comes from is named.
-(load-gtk-library "gtk-4" 1)
-(load-gtk-library "gobject-2.0" 0)
-(load-gtk-library "glib-2.0" 0)
-(load-gtk-library "pango-1.0" 0)
+(def gtk-libraries
+  "The libraries the bindings below come from, opened on the first call of any
+   of them (a delay), not at load. Opening also adds them to babashka.ffi's
+   global search, so an app's own defcfn without :library finds GTK symbols
+   as before. Linux finds a symbol in any library GTK pulled in; Windows looks
+   only in the DLLs named here, so each one a binding below comes from is
+   named."
+  (delay [(load-gtk-library "gtk-4" 1)
+          (load-gtk-library "gobject-2.0" 0)
+          (load-gtk-library "glib-2.0" 0)
+          (load-gtk-library "pango-1.0" 0)]))
+
+(defn library-holding
+  "The library in `libs` (a delay of library maps) that holds the C symbol
+   `sym`, as a babashka.ffi :library value. Dereffing `libs` opens them, so the
+   first call of a binding is what opens its libraries. A symbol no library
+   holds gets the first one, and the binding reports `symbol not found` as
+   it always did."
+  [libs sym]
+  (let [ls @libs]
+    (or (some #(when (ffi/find-symbol % sym) %) ls)
+        (first ls))))
+
+(def ^:private in-babashka?
+  ;; Read at load. In babashka that is the running app; a JVM build (and the
+  ;; native image made from it) never has the property.
+  (some? (System/getProperty "babashka.version")))
+
+(defn lazy-cfn
+  "babashka.ffi/cfn, but the binding itself is made on its first call.
+
+   That matters only for code compiled on the JVM, the native image's build
+   included: in a native image, babashka.ffi prepares a libffi binding (any
+   shape it has no trampoline for) as soon as the binding is made, and a
+   binding made while the namespace loads is made while the image is BUILT,
+   where libffi cannot be called. In babashka, which interprets the code in
+   the running app, this is ffi/cfn itself: no wrapper on every call."
+  [lib sym argtypes rettype]
+  (if in-babashka?
+    (ffi/cfn lib sym argtypes rettype)
+    (let [f (delay (ffi/cfn lib sym argtypes rettype))]
+      (fn [& args] (apply @f args)))))
+
+(defmacro defcfn-in
+  "babashka.ffi/defcfn bound lazily to `libs`, a delay of library maps: the
+   libraries open on the binding's first call, not when it is defined
+   (babashka.ffi resolves :library on the first call too). The symbol is
+   looked up in the library that holds it.
+
+   Expanded in babashka, it is ffi/defcfn. Compiled on the JVM, the binding
+   itself is made on the first call too (see lazy-cfn), behind a fn of the
+   C function's own arity."
+  [libs name sym argtypes rettype]
+  (let [lib `(fn [] (library-holding ~libs ~sym))]
+    (if (System/getProperty "babashka.version")
+      `(ffi/defcfn ~name {:library ~lib} ~sym ~argtypes ~rettype)
+      (let [[fixed variadic] (split-with #(not= :& %) argtypes)
+            params (vec (repeatedly (count fixed) #(gensym "arg")))
+            binding (gensym "binding")]
+        `(let [~binding (delay (ffi/cfn ~lib ~sym ~argtypes ~rettype))]
+           (defn ~name
+             ~(if (seq variadic)
+                `([~@params & more#] (apply @~binding ~@params more#))
+                `([~@params] (@~binding ~@params)))))))))
+
+(defmacro defcfn
+  "A binding to a symbol in gtk-libraries: babashka.ffi/defcfn's plain form
+   (name, C symbol, argtypes, return type), opened on first call (see
+   defcfn-in)."
+  [name sym argtypes rettype]
+  `(defcfn-in gtk-libraries ~name ~sym ~argtypes ~rettype))
 
 ;; -- lifecycle / main loop ---------------------------------------------------
 (defcfn gtk-init "gtk_init" [] :void)

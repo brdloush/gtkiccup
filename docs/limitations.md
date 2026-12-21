@@ -25,6 +25,16 @@ the window and never removed. Declared on a page that is mounted twice, it
 fires twice. Keep it on the root -- see
 [Keyboard input](widgets.md#keyboard-input).
 
+Loading gtkiccup does nothing native (see
+[Nothing native at load](internals.md#nothing-native-at-load)), which a GraalVM
+native image needs. babatidal builds as one (Oracle GraalVM 25, babashka.ffi
+with libffi linked); no example in this repo does yet, and the suite proves
+only the load (`test/lazy_load_test.clj`). Build the image with
+`-H:+SharedArenaSupport`: every signal handler owns an `Arena.ofShared` that
+`free-notify!` closes when GTK drops the handler (a widget torn down, a page
+left), and without the flag that close ends the process. Found while doing it:
+`GTKICCUP_MEMO_BUDGET_KB` was taken as bytes, not KB. Fixed.
+
 No error is shown *in* the window -- it goes to stderr, so with no terminal in
 view a broken render looks like nothing happened.
 

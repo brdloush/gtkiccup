@@ -17,9 +17,9 @@
 (def reconcile @#'ui/reconcile)
 (def root-spec (@#'ui/root-spec adw/window))
 
-(println "0) libadwaita" (:version adw/initialized)
-         "|" (count (:widgets adw/initialized)) "tags registered")
-(assert (every? @ui/widgets (:widgets adw/initialized)))
+(println "0) libadwaita" (:version @adw/initialized)
+         "|" (count (:widgets @adw/initialized)) "tags registered")
+(assert (every? @ui/widgets (:widgets @adw/initialized)))
 
 ;; --- 1. every spec builds the GObject type it claims --------------------
 (def win ((:ctor adw/window)))

@@ -175,13 +175,15 @@
   ;; destroy-notify for the stashed dialog: drops the ref we took at
   ;; construction when the placeholder is finalized. The dialog itself dies
   ;; with its transient-for window (destroy-with-parent), so no destroy call
-  ;; is needed here -- unref alone is the honest release.
-  (ffi/callback (ffi/global-arena)
-                (fn [data]
-                  (try (g/object-unref data)
-                       (catch Throwable t
-                         (report! "about-dialog unref notify failed" t))))
-                [:pointer] :void))
+  ;; is needed here -- unref alone is the honest release. A delay: a C
+  ;; callback is made on first use, never at load (see gtkiccup.ffi).
+  (delay
+    (ffi/callback (ffi/global-arena)
+                  (fn [data]
+                    (try (g/object-unref data)
+                         (catch Throwable t
+                           (report! "about-dialog unref notify failed" t))))
+                  [:pointer] :void)))
 
 (defn- apply-color-dialog-map!
   "The :dialog map of the color/font buttons: only given keys are written --
@@ -444,18 +446,20 @@
   [data _closure]
   (when-let [arena (get @arena->cb data)]
     (swap! arena->cb dissoc data)
-    (.close arena))
+    (.close ^java.lang.AutoCloseable arena))
   nil)
 
 ;; The single GClosureNotify trampoline: global-arena so it is valid for the
 ;; whole process; per-connection identity lives in `arena->cb`, not in extra
 ;; callbacks. Must not be freed -- GTK may fire it long after any given connect.
+;; A delay, like every C callback gtkiccup keeps: made on first use, never at
+;; load (see gtkiccup.ffi).
 (def free-notify
-  (ffi/callback (ffi/global-arena) free-notify! [:pointer :pointer] :void))
+  (delay (ffi/callback (ffi/global-arena) free-notify! [:pointer :pointer] :void)))
 
 ;; The same cleanup as a plain GDestroyNotify, which takes only the user_data.
 (def destroy-notify
-  (ffi/callback (ffi/global-arena) (fn [data] (free-notify! data nil)) [:pointer] :void))
+  (delay (ffi/callback (ffi/global-arena) (fn [data] (free-notify! data nil)) [:pointer] :void)))
 
 (defn each-frame-until!
   "Calls (f) once per frame `widget` draws, until it returns truthy, and then
@@ -477,7 +481,7 @@
                                      0)))
                             [:pointer :pointer :pointer] :int)]
     (swap! arena->cb assoc cb arena)
-    (g/widget-add-tick-callback widget cb cb destroy-notify)
+    (g/widget-add-tick-callback widget cb cb @destroy-notify)
     nil))
 
 (defn connect!
@@ -530,7 +534,7 @@
     ;; Register before connecting so a teardown fired during connect still finds
     ;; it. user_data = cb lets free-notify locate this exact connection.
     (swap! arena->cb assoc cb arena)
-    (g/signal-connect-data target signal cb cb free-notify 0)
+    (g/signal-connect-data target signal cb cb @free-notify 0)
     (when controller
       ;; :window because key events go to the toplevel; a controller on a
       ;; widget that never takes focus would never fire
@@ -1867,7 +1871,7 @@
                                                                           (when-let [win (:window @current)]
                                                                             (g/window-set-transient-for dlg win))
                                                                           (g/window-set-destroy-with-parent dlg 1)
-                                                                          (g/object-set-data-full box about-key dlg unref-notify)
+                                                                          (g/object-set-data-full box about-key dlg @unref-notify)
                                                                           (apply-about! dlg p (set (keys p)))
                                                                           (when (:open p) (g/window-present dlg))
                                                                           box))

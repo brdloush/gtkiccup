@@ -75,14 +75,21 @@
   (reset! data-handler-cache {:entries {} :cost 0 :clock 0}))
 
 (def memo-budget-bytes
-  "Estimated-bytes budget for the data-handler cache. Default 16MB: a realistic
-   live page is a few hundred rows at ~40KB of retained value + key each, which
-   stays fully resident, while the rows of every page the user navigated away
-   from are what the LRU drops. Override with the environment (KB) for probes
-   and tests."
-  (long
-   (or (some-> (System/getenv "GTKICCUP_MEMO_BUDGET_KB") Integer/parseInt)
-       (* 16 1024 1024))))
+  "Estimated-bytes budget for the data-handler cache, or nil (the default) for
+   the budget from the environment: GTKICCUP_MEMO_BUDGET_KB, else 16MB. 16MB:
+   a realistic live page is a few hundred rows at ~40KB of retained value +
+   key each, which stays fully resident, while the rows of every page the
+   user navigated away from are what the LRU drops. Probes and tests set a
+   number here (alter-var-root)."
+  nil)
+
+(def ^:private env-budget-bytes
+  ;; Read on first use, not at load: a native image runs loading at build
+  ;; time, so a value read then would ignore the environment the app runs in.
+  (delay (long (or (some-> (System/getenv "GTKICCUP_MEMO_BUDGET_KB") Integer/parseInt (* 1024))
+                   (* 16 1024 1024)))))
+
+(defn- budget-bytes [] (or memo-budget-bytes @env-budget-bytes))
 
 (defn- est
   "Conservative estimate of the JVM heap a cached value retains: a flat
@@ -159,7 +166,7 @@
   []
   {:handler-entries (count (:entries @data-handler-cache))
    :handler-cost    (:cost @data-handler-cache)
-   :budget-bytes    memo-budget-bytes})
+   :budget-bytes    (budget-bytes)})
 
 (defn- text-like?
   "A child that reads as content rather than as a widget."
@@ -314,7 +321,7 @@
                   (@dispatch {:gtkiccup/event prop :gtkiccup/args (vec args)} data))]
           (lru-put data-handler-cache [prop data] f
                    (+ (est prop) (est data) 128)
-                   memo-budget-bytes)
+                   (budget-bytes))
           f))))
 
 (def ^:dynamic *defer-hook*

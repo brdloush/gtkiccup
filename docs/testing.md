@@ -21,8 +21,8 @@ scripts/headless bb test/keyed_test.clj   # one file, headless
 ```
 
 Both tasks run the same files. A failing file does not stop the run: the
-runner collects the failures and ends with either `SUITE OK files=43` or
-`SUITE FAILED n of 43 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
+runner collects the failures and ends with either `SUITE OK files=44` or
+`SUITE FAILED n of 44 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
 holds the file list; `test` is that task wrapped in `scripts/headless`. A new
 test file that is not in that list silently never runs.
 
@@ -67,6 +67,7 @@ windows on the desktop: those windows are meant to be seen.
 | `props_test.clj` | an explicit nil differs from an absent key; removal restores GTK defaults; css classes come off; a handler gained after creation connects; a `:margin` change keeps an individual side, and a removed side falls back to `:margin`; removing `:focusable` goes back to the type's own value (button 1, label 0); `:direction` reaches GtkTextDirection's real numbers, and removing it follows the default direction |
 | `memo_test.clj` | a data handler resolves to the same fn across renders for the same `[prop data]`, a different fn for different data, and still dispatches at click time; an fn handler passes through; a plain fn component re-runs every render. No window |
 | `memo_budget_test.clj` | with a tiny byte budget the data-handler cache stays bounded while distinct handlers churn; handlers used every render keep the same fn; a cold handler is really evicted. No window |
+| `lazy_load_test.clj` | every namespace loads while `load-library`, `load-system-library` and `callback` throw, so loading does nothing native (what a GraalVM native image needs); the first binding call opens the GTK libraries, an adw binding opens libadwaita, `adw_init` waits for first use, and the memo budget reads `GTKICCUP_MEMO_BUDGET_KB` on first use. No window |
 | `text_children_test.clj` | text children fold into the text prop; the four refusals |
 | `error_recovery_test.clj` | a bad view and a throwing handler leave the loop alive, and it recovers |
 | `repl_reload_test.clj` | redefine a view, `refresh!`, see it on screen |
