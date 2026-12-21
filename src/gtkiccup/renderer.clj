@@ -369,6 +369,12 @@
     (map? x)                           (:widget x)
     :else                              (widget! x)))
 
+(def ^:dynamic *render-opts*
+  "The opts of the reconcile in progress (:alias-data), nil outside one. A
+   widget that renders sub-roots of its own later (gtkiccup.list-view) keeps
+   them from the render that built it."
+  nil)
+
 (defn reconcile
   "Renders the normalized `vnode` into `window`, diffing against `old-tree` --
    what the previous call returned, or nil the first time. Returns the new tree
@@ -383,10 +389,14 @@
   ([root-spec window old-tree vnode opts]
    (let [{:keys [root vdom unmounts unmount-hooks]} (meta old-tree)
          root (or root (root-element root-spec window))
-         ;; one image file, one decode per render pass (g/texture-file)
-         textures (volatile! {})
+         ;; one image file, one decode per render pass (g/texture-file). A
+         ;; reconcile run inside another (a :list-view row bound while the page
+         ;; renders) belongs to that pass and leaves the release to it.
+         outer    g/*pass-textures*
+         textures (or outer (volatile! {}))
          res  (binding [h/*defer-hook* #(owe! :hooks %)
-                        g/*pass-textures* textures]
+                        g/*pass-textures* textures
+                        *render-opts* opts]
                 (try
                   (rc/reconcile renderer root (some-> vnode h/->replicant) vdom
                                 {:unmounts unmounts :unmount-hooks unmount-hooks
@@ -399,7 +409,7 @@
                     ;; survived this whole render means two widgets are alive
                     ;; under one name -- warn once per name (gtkiccup.refs).
                     (refs/render-done!)
-                    (g/release-pass-textures! textures))))]
+                    (when-not outer (g/release-pass-textures! textures)))))]
      (with-meta (or (some-> (first (:kids @root)) snapshot) {})
        {:root root :vdom (:vdom res)
         :unmounts (:unmounts res) :unmount-hooks (:unmount-hooks res)}))))

@@ -123,6 +123,14 @@ instead of a name.
 | `initialized` | A delay: deref it for `{:version "<major>.<minor>" :widgets [...]}`, the version read back out of the loaded library -- here, not in the repo, it happens to be 1.9. The first deref runs `adw_init`. Requiring the namespace does not: the first `window`, `application-window` or spec-built widget derefs it, so deref it yourself only to init earlier. |
 | `VIEW-SWITCHER-POLICY`, `ALIGN-CENTER`, and 121 `defcfn` bindings | Public too, as raw material for the specs: enum values, and the `adw_*` (plus a few GTK) C functions. Not a stable API. |
 
+## gtkiccup.list-view
+
+Loaded by `gtkiccup.core`, which is what registers the `:list-view` tag.
+
+| | |
+| --- | --- |
+| `(list-state lv)` | The state behind a live `:list-view` widget, for tests and a REPL: `{:items .. :row .. :rows {list-item-address {:li .. :host .. :tree ..}}}` -- `:rows` holds one entry per row widget GTK keeps. |
+
 ## gtkiccup.widgets
 
 What `gtkiccup.core` re-exports (`current`, `last-error`, `widgets`, `signals`,
@@ -166,7 +174,7 @@ so an app built on gtkiccup can be a GraalVM native image.
 | `(defcfn name sym argtypes rettype)` | babashka.ffi's plain `defcfn`, bound to `gtk-libraries`: opened on first call. Compiled on the JVM (and so in a native image), the binding itself is also made on its first call, behind a fn of the C function's arity. |
 | `(defcfn-in libs name sym argtypes rettype)` | The same for another delay of libraries -- `gtkiccup.adw` binds libadwaita this way. |
 | `(lazy-cfn lib sym argtypes rettype)` | `babashka.ffi/cfn` made on its first call: the way to bind a C function in code that a native image may initialize at build time. In babashka it is `ffi/cfn` itself. |
-| `(texture-file path)` | A new `GdkTexture` reference for the image file at `path` (nil when it is missing or does not decode); the caller owns the reference. Inside a render pass each path is decoded once, and later calls share that texture. |
+| `(texture-file path)` | A new `GdkTexture` reference for the image file at `path` (nil when it is missing or does not decode); the caller owns the reference. Inside a render pass each path is decoded once, and later calls share that texture. A reconcile run inside another (a `:list-view` row bound during the page's render) is part of the outer pass. |
 | `*pass-textures*` | The dynamic var `reconcile` binds to that pass's table (a volatile map, path to texture). Nil outside a render. |
 | `(release-pass-textures! table)` | Drops the table's own references; `reconcile` calls it when the pass ends. |
 | `(library-holding libs sym)` | The library in `libs` that holds the C symbol `sym` (else the first one), as a `:library` value. |
@@ -178,4 +186,5 @@ so an app built on gtkiccup can be a GraalVM native image.
 | `(reconcile root-spec window old-tree vnode)` / `(reconcile root-spec window old-tree vnode opts)` | Renders a normalized `vnode` into `window`, diffing against `old-tree` (nil the first time). Returns the new tree snapshot, which carries Replicant's state in its metadata for the next call. `opts` carries `:alias-data`. This is what `run` calls each render; tests call it directly, with no main loop. |
 | `renderer` | Replicant's `IRender` protocol for GTK, as a map extended through metadata. |
 | `(root-element spec window)` | The element for the window itself. |
+| `*render-opts*` | The `opts` of the reconcile in progress, nil outside one. `:list-view` keeps them from the render that built it, for the row renders it runs later. |
 | `(widget x)` | What `gtkiccup.core/widget` is. |

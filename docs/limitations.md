@@ -93,3 +93,18 @@ A few documented behaviours are GTK's, not ours, and are not going to change:
   stashed dialog and proves the X path by emitting `close-request` with a
   return location -- it never *presents* the dialog, which needs a mapped
   toplevel (`test/gallery_pickers_test.clj`).
+
+## :list-view
+
+Focus that enters a `:list-view` before GTK has laid it out leaves GTK 4.22
+unable to scroll it: when a window opens, GTK gives the first focusable widget
+the focus before the first layout, and if that widget is in the list, GTK
+computes the scroll anchor as `(0 - 0) / 0` (`gtk_list_base_compute_scroll_align`)
+and the anchor stays on the first row. The list then shows nothing past its
+first screen. Do not make the list the first focusable widget of a window that
+opens with it; a list built later, or one with a focusable widget before it,
+is not affected.
+
+A grid cell is at least a thirtieth of the list's height. A row that is
+shorter keeps its own height at the top of its cell; the rest of the cell
+stays empty. In a window that tall, rows of 30 px get gaps.

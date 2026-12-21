@@ -68,6 +68,10 @@ GTK widgets, and keeps them up to date as the state changes.
   `[prop data]`, so an unchanged row renders the identical handler fn every
   tick. Supersedes the removed `gtkiccup.hiccup/memoized`. See
   `docs/internals.md`.
+- **Long lists stay fast.** `[:list-view {:items tracks :row :app/row}]` is a
+  virtualized list: GTK builds widgets only for the rows around the screen
+  (about 30) and reuses them as the list scrolls, so a list of 1,000 opens
+  about as fast as a list of 30.
 
 ## Background
 
@@ -86,7 +90,7 @@ Two posts made this possible, and are worth reading first:
 
 | | |
 | --- | --- |
-| library | about 5,000 lines of Clojure, libadwaita support and dev tools included (`wc -l src/gtkiccup/*.clj`) |
+| library | about 5,500 lines of Clojure, libadwaita support and dev tools included (`wc -l src/gtkiccup/*.clj`) |
 | dependencies | one: Replicant, pure `.cljc` with no dependencies of its own |
 | memory | about 225 MB resident for a small app (`bb counter`, read out of `/proc`). Most of it is the babashka binary and GTK itself -- bare `bb` sits at 69 MB. `bb -Xmx96m` saved 37 MB on the monitor |
 | CPU when idle | 0.00% of a core (`bb counter`, sampled over six seconds from `/proc/<pid>/stat`) |

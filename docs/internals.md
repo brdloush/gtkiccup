@@ -7,21 +7,55 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 843 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
+| `src/gtkiccup/ffi.clj` | 862 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
 | `src/gtkiccup/widgets.clj` | 1987 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
-| `src/gtkiccup/renderer.clj` | 405 | Replicant's `IRender` protocol, for GTK |
-| `src/gtkiccup/core.clj` | 330 | the window, the main loop, the GTK thread, the public API |
+| `src/gtkiccup/renderer.clj` | 415 | Replicant's `IRender` protocol, for GTK |
+| `src/gtkiccup/core.clj` | 333 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 139 | named widget references, kept live by the renderer |
 | `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
+| `src/gtkiccup/list_view.clj` | 203 | the `:list-view` tag: a virtualized list whose rows are hiccup, each reconciled as a root of its own |
 | `src/gtkiccup/dev.clj` | 264 | dev-only: var watches, auto-refresh, file watching, screenshots |
-| `src/gtkiccup/adw.clj` | 707 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 74 tags in total. Core does not know it exists |
+| `src/gtkiccup/adw.clj` | 707 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 75 tags in total. Core does not know it exists |
 
 An app's own strings are its own business, so translation is not in `src/`.
 `examples/i18n.clj` is the whole mechanism -- a dictionary per language, `t`,
 and a root binding for the language in force -- and `examples/weather_i18n.clj`
 is what the weather app says in English and Czech.
+
+## :list-view: a root per row
+
+A `:list-view` is a GtkGridView of one column over a GtkStringList of empty
+strings, one per item: GTK only needs the count, and a row finds its item by
+its position. It is a grid, not a GtkListView, because GtkListView keeps 200
+rows alive around the scroll position (`GTK_LIST_VIEW_MAX_LIST_ITEMS`) -- a
+list of 194 would still build all 194 -- while a grid keeps 30 per column,
+plus one above and below. In C a row is cheap; a hiccup row costs about a
+millisecond to build.
+
+A GtkSignalListItemFactory makes the rows. `setup` gives each row widget a
+host box, which the list keeps its own reference to: by `teardown` GTK has
+dropped the item's, and the row's widgets must still come out of a live box.
+`bind` reconciles `(row item)` into the host with `renderer/reconcile` and a
+root spec for the box -- the same reconcile the window uses, so aliases,
+refs, handlers and hooks work in a row -- diffing against what that row
+showed last. `teardown` reconciles nil, which releases the row's widgets and
+drops its refs, then the host.
+
+GTK binds while the page renders, too: building the list sets its model, and
+`:apply` changes it, and both make GTK bind at once. A reconcile does not run
+inside another one's diff, so a bind that comes during a render
+(`hiccup/*defer-hook*` bound) waits as a hook for the end of it -- still
+before GTK lays the frame out. A nested reconcile then shares the outer one's
+texture pass (`ffi/*pass-textures*`), so thirty rows with the same cover
+decode it once, and it keeps the outer render's `:alias-data`
+(`renderer/*render-opts*`, captured when the list was built).
+
+When `:items` changes but keeps its count, the list renders again only the
+row widgets whose item changed (same widgets: focus and hover stay); a row
+bound later reads the new items anyway. Items added at the end are appended
+to the model; any other change replaces the model's range.
 
 ## Nothing native at load
 

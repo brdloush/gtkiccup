@@ -453,6 +453,25 @@
 (defcfn type-name-from-instance "g_type_name_from_instance" [:pointer] :string)
 
 (defcfn list-box-new "gtk_list_box_new" [] :pointer)
+
+;; GtkListView, for :list-view (gtkiccup.list-view): the model is a
+;; GtkStringList holding one empty string per item -- the items themselves
+;; stay Clojure data, and a row finds its item by position.
+(defcfn string-list-new "gtk_string_list_new" [:pointer] :pointer)
+(defcfn string-list-splice "gtk_string_list_splice" [:pointer :int :int :pointer] :void)
+(defcfn list-model-get-n-items "g_list_model_get_n_items" [:pointer] :int)
+(defcfn no-selection-new "gtk_no_selection_new" [:pointer] :pointer)
+(defcfn signal-list-item-factory-new "gtk_signal_list_item_factory_new" [] :pointer)
+(defcfn list-view-new "gtk_list_view_new" [:pointer :pointer] :pointer)
+;; a one-column grid is the list gtkiccup uses: it keeps 30 rows alive, where
+;; GtkListView keeps 200 (gtkiccup.list-view)
+(defcfn grid-view-new "gtk_grid_view_new" [:pointer :pointer] :pointer)
+(defcfn grid-view-set-max-columns "gtk_grid_view_set_max_columns" [:pointer :int] :void)
+(defcfn list-item-set-child "gtk_list_item_set_child" [:pointer :pointer] :void)
+(defcfn list-item-get-position "gtk_list_item_get_position" [:pointer] :int)
+(defcfn list-item-set-activatable "gtk_list_item_set_activatable" [:pointer :int] :void)
+(defcfn list-item-set-selectable "gtk_list_item_set_selectable" [:pointer :int] :void)
+(defcfn list-item-set-focusable "gtk_list_item_set_focusable" [:pointer :int] :void)
 (defcfn list-box-append "gtk_list_box_append" [:pointer :pointer] :void)
 (defcfn list-box-remove "gtk_list_box_remove" [:pointer :pointer] :void)
 ;; the wrapper row GTK put around a bare list-box child, among other uses
