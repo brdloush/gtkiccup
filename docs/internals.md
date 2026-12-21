@@ -9,7 +9,7 @@ running app) and `adw` (libadwaita, which core does not know exists).
 | --- | --- | --- |
 | `src/gtkiccup/ffi.clj` | 843 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 1939 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/widgets.clj` | 1987 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
 | `src/gtkiccup/renderer.clj` | 405 | Replicant's `IRender` protocol, for GTK |
 | `src/gtkiccup/core.clj` | 330 | the window, the main loop, the GTK thread, the public API |

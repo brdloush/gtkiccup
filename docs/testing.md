@@ -21,8 +21,8 @@ scripts/headless bb test/keyed_test.clj   # one file, headless
 ```
 
 Both tasks run the same files. A failing file does not stop the run: the
-runner collects the failures and ends with either `SUITE OK files=44` or
-`SUITE FAILED n of 44 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
+runner collects the failures and ends with either `SUITE OK files=45` or
+`SUITE FAILED n of 45 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
 holds the file list; `test` is that task wrapped in `scripts/headless`. A new
 test file that is not in that list silently never runs.
 
@@ -103,5 +103,6 @@ windows on the desktop: those windows are meant to be seen.
 `9 dní`); the header switch rebuilds from the cache and is written to disk |
 | `input_test.clj` | keys arrive as names with modifiers; the return value decides whether the event stops; a throwing handler is contained and reports "not handled"; ordinary signals still work |
 | `motion_test.clj` | changing `:page` really animates rather than jumping, `:animate false` jumps, an unrelated re-render does not re-animate, a `:revealer` really opens and closes, `nth-child` stops at the end of the sibling chain, and a carousel built with a starting `:page` is on that page once the window has a size |
+| `vscroll_to_test.clj` | a real window: `:vscroll-to` opens a just-built `:scrolled` at the target; follows content that grows later; stops at the end of content that is too short; gives way when the user scrolls first; acts again on a new value but not on the same one; stops waiting after `vscroll-to-ms` |
 | `deckmd_test.clj` | markdown to slides, Pango escaping (including an injection attempt), and every key-to-action transition |
 | `desktop_test.clj` | the `.desktop` entry has every key a compositor needs, install/uninstall/re-install are exact and reversible, and a missing `icons/` fails loudly rather than writing half an install. Writes into a temp `XDG_DATA_HOME`, never the real one |

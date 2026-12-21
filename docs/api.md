@@ -132,6 +132,8 @@ these:
 | | |
 | --- | --- |
 | `(each-frame-until! widget f)` | Calls `(f)` once per frame the widget draws, on the GTK thread and before that frame's layout, until it returns truthy. For a spec whose GTK call is dropped while the widget has no size yet -- `:carousel` sets its starting page this way. It keeps frames coming while it waits, so `f` must become true soon. A throwing `f` is reported and stops it. Not re-exported by `gtkiccup.core`. |
+| `(scroll-to-y! sw y)` | What `:vscroll-to` runs: once per frame (`each-frame-until!`) moves the scrolled window `sw` as far toward `y` as its content allows, until it gets there, the user scrolls, or `vscroll-to-ms` passes. GTK thread only. |
+| `vscroll-to-ms` | How long a `:vscroll-to` request waits for its content, in ms (1500). Read when the request starts. |
 | `(connect! widget prop holder)` | Connects the signal behind `prop` to one C callback that calls whatever fn the atom `holder` holds now. Returns what it connected to (the widget, a `:target`, or a new controller). See [internals](internals.md#signals-and-the-stale-closure-trap). |
 | `(apply-common! widget props changed)` | Pushes the props every widget takes (`:sensitive`, `:margin`, `:hexpand`, ...) that are in the `changed` set. A removed prop falls back to its GTK default -- the widget type's own one for `:focusable` -- and a removed side margin to `:margin`. |
 | `(report! what t)` | Prints a failure to `*err*` as `[gtk] what: message` and stores it in `last-error`, skipping a repeat of the last message. |

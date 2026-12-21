@@ -484,6 +484,46 @@
     (g/widget-add-tick-callback widget cb cb @destroy-notify)
     nil))
 
+(def vscroll-to-ms
+  "How long a :vscroll-to request waits for the content to grow tall enough,
+   in ms. Read when the request starts."
+  1500)
+
+(defn scroll-to-y!
+  "Scrolls the scrolled window `sw` down to `y` pixels -- the :vscroll-to prop.
+
+   A page that was just built has no height yet, and GTK clamps the value to
+   what the content allows, so setting it once would leave the page at the
+   top. Instead, once per frame (each-frame-until!) this moves as far toward
+   `y` as the content allows, so it follows content that arrives a little
+   later. It stops when it reaches `y`, when the user scrolls (the value is
+   no longer the one it set), or after `vscroll-to-ms`; content that never
+   gets tall enough is left scrolled to its end. A shrinking page that clamps
+   the value is not taken for the user."
+  [sw y]
+  (let [target   (max 0.0 (double y))
+        deadline (+ (System/currentTimeMillis) vscroll-to-ms)
+        adj      #(g/scrolled-window-get-vadjustment sw)
+        last-set (volatile! (double (g/adjustment-get-value (adj))))]
+    (each-frame-until!
+      sw
+      (fn []
+        (let [a     (adj)
+              v     (double (g/adjustment-get-value a))
+              was   (double @last-set)
+              reach (max 0.0 (- (double (g/adjustment-get-upper a))
+                                (double (g/adjustment-get-page-size a))))
+              moved (> (Math/abs (- v was)) 0.5)
+              clamp (and (< v was) (<= (Math/abs (- v reach)) 0.5))]
+          (if (and moved (not clamp))
+            true                                  ; the user scrolled: theirs now
+            (let [nv (min target reach)]
+              (when (> (Math/abs (- nv v)) 0.5)
+                (g/adjustment-set-value a nv))
+              (vreset! last-set (double (g/adjustment-get-value a)))
+              (or (>= nv target)
+                  (> (System/currentTimeMillis) deadline)))))))))
+
 (defn connect!
   "Connects one signal to a stable C callback that reads the current handler out
    of `holder`. The closure captured at creation time therefore never goes stale
@@ -831,8 +871,16 @@
                           ;; the strips too.
                           (when-let [wheels (:wheel-scroll p)]
                             (install-wheel-scroll! sw wheels))
+                          (when-let [y (:vscroll-to p)]
+                            (scroll-to-y! sw y))
                           sw))
-              :apply  (fn [_ _ _] nil)
+              ;; :vscroll-to is a request, not a binding: it acts when it is
+              ;; set (here and at construction) and the user scrolls freely
+              ;; after. The same value again does nothing; to scroll a page
+              ;; again, change the value or :key the window so it is rebuilt.
+              :apply  (fn [w p changed]
+                        (when (and (contains? changed :vscroll-to) (some? (:vscroll-to p)))
+                          (scroll-to-y! w (:vscroll-to p))))
               :append (fn [parent child _props] (g/scrolled-window-set-child parent child))
               :remove (fn [parent _child _props] (g/scrolled-window-set-child parent nil))}
 
