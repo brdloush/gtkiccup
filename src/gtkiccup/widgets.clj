@@ -665,10 +665,18 @@
    there leaves the image empty rather than raising: a missing picture is
    decoration, not a reason to fail to start."
   [image path]
-  (when-let [tex (g/texture-file path)]
-    (g/image-set-from-paintable image tex)
-    (g/object-unref tex))
+  (if-let [tex (g/texture-file path)]
+    (do (g/image-set-from-paintable image tex)
+        (g/object-unref tex))
+    (g/image-set-from-paintable image ffi/null))
   image)
+
+(defn- raster-file?
+  "Whether an :icon :file is a bitmap (PNG, JPEG, ...), which loads as a
+   texture -- one decode per file per render pass, see gtkiccup.ffi/texture-file.
+   An SVG is not: GTK's own file loader draws it at whatever size it is shown."
+  [f]
+  (and f (not (re-find #"(?i)\.svgz?$" (str f)))))
 
 (defn- menu-button-props!
   "The look of a menu button in one pass: icon or label (the same slot), the
@@ -996,14 +1004,15 @@
    :icon   {:text-prop :icon
             :ctor  (fn [p]
                      (doto (cond (:texture p) (image-texture! (g/image-new) (:texture p))
+                                 (raster-file? (:file p)) (image-texture! (g/image-new) (:file p))
                                  (:file p) (g/image-new-from-file (str (:file p)))
                                  :else   (g/image-new-from-icon (:icon p)))
                        (g/image-set-pixel-size (int (:size p -1)))))
             :apply (fn [w p changed]
                      (when (or (contains? changed :file) (contains? changed :texture))
-                       (if-let [t (:texture p)]
-                         (image-texture! w t)
-                         (g/image-set-from-file w (str (:file p)))))
+                       (cond (:texture p)             (image-texture! w (:texture p))
+                             (raster-file? (:file p)) (image-texture! w (:file p))
+                             :else                    (g/image-set-from-file w (str (:file p)))))
                      (when (and (contains? changed :icon) (not (:file p)) (not (:texture p)))
                        (g/image-set-from-icon w (:icon p)))
                      (when (contains? changed :size)

@@ -164,6 +164,9 @@ so an app built on gtkiccup can be a GraalVM native image.
 | `(defcfn name sym argtypes rettype)` | babashka.ffi's plain `defcfn`, bound to `gtk-libraries`: opened on first call. Compiled on the JVM (and so in a native image), the binding itself is also made on its first call, behind a fn of the C function's arity. |
 | `(defcfn-in libs name sym argtypes rettype)` | The same for another delay of libraries -- `gtkiccup.adw` binds libadwaita this way. |
 | `(lazy-cfn lib sym argtypes rettype)` | `babashka.ffi/cfn` made on its first call: the way to bind a C function in code that a native image may initialize at build time. In babashka it is `ffi/cfn` itself. |
+| `(texture-file path)` | A new `GdkTexture` reference for the image file at `path` (nil when it is missing or does not decode); the caller owns the reference. Inside a render pass each path is decoded once, and later calls share that texture. |
+| `*pass-textures*` | The dynamic var `reconcile` binds to that pass's table (a volatile map, path to texture). Nil outside a render. |
+| `(release-pass-textures! table)` | Drops the table's own references; `reconcile` calls it when the pass ends. |
 | `(library-holding libs sym)` | The library in `libs` that holds the C symbol `sym` (else the first one), as a `:library` value. |
 
 ## gtkiccup.renderer

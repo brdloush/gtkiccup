@@ -7,11 +7,11 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 813 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
+| `src/gtkiccup/ffi.clj` | 843 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 1930 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/widgets.clj` | 1939 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
-| `src/gtkiccup/renderer.clj` | 401 | Replicant's `IRender` protocol, for GTK |
+| `src/gtkiccup/renderer.clj` | 405 | Replicant's `IRender` protocol, for GTK |
 | `src/gtkiccup/core.clj` | 330 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 139 | named widget references, kept live by the renderer |
 | `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
@@ -178,6 +178,14 @@ GTK is not the DOM, and four differences shaped the renderer:
   `gtk-remove!` is handed that. A keyed reorder between slots would otherwise
   clear the wrong slot -- the child stays parented, and the new `set_*` call
   claims all is well. `center_box_test` and `overlay_split_view_test` cover it.
+- **A file is decoded once per render.** `reconcile` binds
+  `ffi/*pass-textures*` to an empty table for the pass. `texture-file` decodes
+  a path the first time the pass asks for it and hands every later caller a
+  new reference to the same `GdkTexture`; the table drops its own references
+  when the pass ends. A page that shows one placeholder on seventy cards, or
+  one cover twice, decodes it once, and the widgets share the pixels. Outside a
+  render (a worker thread filling a cover, say) the binding is nil and every
+  call decodes. `picture_props_test` counts the decodes.
 
 ## Props that appear and disappear
 

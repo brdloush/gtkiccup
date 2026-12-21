@@ -383,7 +383,10 @@
   ([root-spec window old-tree vnode opts]
    (let [{:keys [root vdom unmounts unmount-hooks]} (meta old-tree)
          root (or root (root-element root-spec window))
-         res  (binding [h/*defer-hook* #(owe! :hooks %)]
+         ;; one image file, one decode per render pass (g/texture-file)
+         textures (volatile! {})
+         res  (binding [h/*defer-hook* #(owe! :hooks %)
+                        g/*pass-textures* textures]
                 (try
                   (rc/reconcile renderer root (some-> vnode h/->replicant) vdom
                                 {:unmounts unmounts :unmount-hooks unmount-hooks
@@ -395,7 +398,8 @@
                     ;; end of render: a ref collision whose displaced widget
                     ;; survived this whole render means two widgets are alive
                     ;; under one name -- warn once per name (gtkiccup.refs).
-                    (refs/render-done!))))]
+                    (refs/render-done!)
+                    (g/release-pass-textures! textures))))]
      (with-meta (or (some-> (first (:kids @root)) snapshot) {})
        {:root root :vdom (:vdom res)
         :unmounts (:unmounts res) :unmount-hooks (:unmount-hooks res)}))))

@@ -104,6 +104,7 @@
 ;; so it owns one reference per widget for as long as the widget is in the tree.
 (defcfn object-ref-sink "g_object_ref_sink" [:pointer] :pointer)
 (defcfn object-unref "g_object_unref" [:pointer] :void)
+(defcfn object-ref "g_object_ref" [:pointer] :pointer)
 ;; A throwaway instance of a type, with no properties set: how gtkiccup learns a
 ;; class's own default for a value its init sets (a button is focusable, a
 ;; label is not), so that removing the prop can go back to it.
@@ -709,16 +710,45 @@
   [p]
   (ffi/null? p))
 
+(def ^:dynamic *pass-textures*
+  "While the renderer runs one render pass, a volatile map of path -> the
+   texture decoded for it in this pass (nil for a file that is not there).
+   Unbound everywhere else: on worker threads and outside a render, every
+   texture-file call decodes. See texture-file and release-pass-textures!."
+  nil)
+
+(defn- decode-texture-file [path]
+  (try
+    (let [t (texture-from-filename path ffi/null)]
+      (when-not (null? t) t))
+    (catch Throwable _ nil)))
+
 (defn texture-file
   "The GdkTexture for an image file, or nil when it is not there. A missing
    picture is decoration, not a reason to fail to start -- so this reports it
-   as nil instead of letting GdkLog a critical through."
+   as nil instead of letting GdkLog a critical through. The caller owns the
+   returned reference and unrefs it once a widget has taken its own.
+
+   Inside a render pass (`*pass-textures*` bound) a path is decoded once: every
+   widget of that pass that shows the file gets a reference to the same
+   texture. A first frame often shows one file many times (a loading
+   placeholder per card, a picture and its hidden twin), and each decode is a
+   full PNG/JPEG decode on the GTK thread."
   [path]
   (when path
-    (try
-      (let [t (texture-from-filename (str path) ffi/null)]
-        (when-not (null? t) t))
-      (catch Throwable _ nil))))
+    (let [k (str path)]
+      (if-let [memo *pass-textures*]
+        (let [t (if (contains? @memo k)
+                  (get @memo k)
+                  (let [t (decode-texture-file k)] (vswap! memo assoc k t) t))]
+          (some-> t object-ref))
+        (decode-texture-file k)))))
+
+(defn release-pass-textures!
+  "Ends a render pass's texture table: drops the table's own references. The
+   widgets that show the textures keep theirs."
+  [memo]
+  (doseq [t (vals @memo) :when t] (object-unref t)))
 (def HORIZONTAL 0)
 (def VERTICAL 1)
 

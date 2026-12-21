@@ -66,6 +66,34 @@
 (assert (not (g/null? (img-paintable img))) "the icon has no paintable")
 (println "   ->" (type-name img) "from a" (type-name (img-paintable img)))
 
+(println "8) one render pass decodes a file once, however many widgets show it")
+(def decodes (atom 0))
+(def t8 (with-redefs [g/texture-from-filename (let [real g/texture-from-filename]
+                                                (fn [p e] (swap! decodes inc) (real p e)))]
+          (reconcile root-spec win t7
+                     (normalize [:vbox {} [:picture {:file png}] [:picture {:file png}]
+                                 [:icon {:file png :size 24}] [:picture {:file "no/such/image.png"}]]))))
+(def shown [(paintable-of (:widget (node t8 0))) (paintable-of (:widget (node t8 1)))
+            (img-paintable (:widget (node t8 2)))])
+(assert (= 2 @decodes) (str "expected one decode per distinct path, got " @decodes))
+(assert (apply = shown)
+        "the three widgets do not share one texture")
+(assert (g/null? (paintable-of (:widget (node t8 3)))) "a missing file in a pass is still blank")
+(assert (nil? g/*pass-textures*) "the pass table outlived the render")
+;; outside a render nothing is shared: each call is a fresh decode
+(let [a (g/texture-file png) b (g/texture-file png)]
+  (assert (not= a b)
+          "texture-file shared a texture outside a render pass")
+  (g/object-unref a) (g/object-unref b))
+(println "   -> 3 widgets, 1 texture," @decodes "decodes (one of them the missing file)")
+
+(println "9) the shared texture outlives the pass: the widgets hold their own references")
+(def t9 (reconcile root-spec win t8
+                   (normalize [:vbox {} [:picture {:file png}] [:picture {:file png}]
+                               [:icon {:file png :size 24}] [:label "x"]])))
+(assert (not (g/null? (paintable-of (:widget (node t9 0))))) "the first picture lost its texture")
+(println "   -> still shown after the pass")
+
 (g/window-destroy win)
 (println "ALL OK")
 (System/exit 0)
