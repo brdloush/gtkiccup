@@ -39,7 +39,7 @@
    :text-input  [:entry :password-entry :search-entry :text-view :editable-label]
    :numbers     [:spin-button :scale :scale-button]
    :pickers     [:color-dialog-button :font-dialog-button :emoji-chooser
-                 :about-dialog :menu-button]
+                 :about-dialog :menu-button :popover]
    :labels      [:label :inscription]
    :status      [:progress-bar :spinner :level]
    :images      [:icon :picture]

@@ -66,9 +66,9 @@
               :size [1100 720]
               :settle 700
               ;; the pickers section packs the most per square: the color and
-              ;; font dialog buttons, the emoji chooser and the about dialog.
-              ;; (The emoji chooser is the popover of a menu button: the shot
-              ;; shows the button, not the closed popover.)
+              ;; font dialog buttons, two popovers, the emoji chooser and the
+              ;; about dialog. (The popovers are closed: the shot shows
+              ;; their menu buttons.)
               ;; the gallery's handlers are data ([[:select]] and friends), so
               ;; its dispatch has to be installed before anything is rendered --
               ;; and shot.clj requires deck/monitor/weather, each of which

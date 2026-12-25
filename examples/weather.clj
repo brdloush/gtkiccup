@@ -162,13 +162,6 @@
                    (assoc s :config cfg :vm (vm-from cfg)))))
   (future (refresh!)))
 
-(defn next-language
-  "The language after this one, wrapping. Two of them, so it is a toggle.
-   Anything unknown lands on the first, which is English."
-  [lang]
-  (let [ls i18n/languages]
-    (nth ls (mod (inc (.indexOf ^java.util.List ls lang)) (count ls)))))
-
 (defn set-language!
   "Switches language everywhere. No fetch: every string the UI shows is built
    from the cached response, so rebuilding the view model is the whole job."
@@ -180,7 +173,7 @@
                      (assoc s :config cfg :vm (vm-from cfg)))))))
 
 (ui/set-dispatch!
-  (fn [{:gtkiccup/keys [args]} [action]]
+  (fn [{:gtkiccup/keys [args]} [action lang]]
     (case action
       :weather/search
       (let [q (first args)]
@@ -196,7 +189,7 @@
 
       :weather/units   (toggle-units!)
 
-      :weather/lang    (set-language! (next-language i18n/*lang*)))))
+      :weather/lang    (set-language! lang))))
 
 ;; ---------------------------------------------------------------------------
 ;; view
@@ -293,6 +286,24 @@
                  :title (:failed-title lbl)
                  :description (str err)}])
 
+(defn language-menu
+  "The header's language button. `lang` is the one in force: it gets the tick."
+  [lang tooltip]
+  [:menu-button {:slot :end
+                 :label (get i18n/language-names lang "EN")
+                 :tooltip tooltip}
+   [:popover {:close-on-click true}
+    (into [:vbox {}]
+          (for [l i18n/languages]
+            [:button {:key l :has-frame false :on-click [:weather/lang l]}
+             [:hbox {:spacing 12}
+              [:label {:xalign 0.0 :hexpand true
+                       :label (get i18n/language-titles l)}]
+              ;; the box keeps its room when the tick is not there
+              [:hbox {:width 16}
+               (when (= l lang)
+                 [:icon {:icon "object-select-symbolic" :size 16}])]]]))]])
+
 (defn home [s]
   ;; The page is the only function here that reads live state: the atom (deref-ed
   ;; once in `app` and handed to `s`), the clock (for the stale banner) and the
@@ -334,11 +345,7 @@
                  :label (if (= :imperial (:units config)) "°F" "°C")
                  :tooltip (t :ui/units-tip)
                  :on-click [:weather/units]}]
-       [:button {:slot :end
-                 :class "flat"
-                 :label (get i18n/language-names i18n/*lang* "EN")
-                 :tooltip (t :ui/language-tip)
-                 :on-click [:weather/lang]}]]
+       (language-menu i18n/*lang* (t :ui/language-tip))]
       [:vbox {:spacing 0}
        (when (or stale error)
          [:banner {:title (or error stale) :revealed true}])

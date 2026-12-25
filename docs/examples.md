@@ -62,8 +62,8 @@ last response is cached, so the window opens with real content and an honest
 banner saying how old it is -- that path is what `test/weather_test.clj` steps
 4 and 5 drive: no fetch, rendered from the cache, with the age label computed.
 
-**English and Czech.** The language starts from `LANG` and the header switches
-it; the choice is saved next to the place and the units. Switching costs no
+**English and Czech.** The language starts from `LANG` and a menu in the header
+switches it; the choice is saved next to the place and the units. Switching costs no
 network call: `openmeteo` builds the view model in whatever language is in
 force, so a switch is a rebuild from the response already cached. The
 geocoding search sends the language too, so a Czech search for Prague answers
@@ -99,7 +99,7 @@ figures are this machine's, taken at this moment -- the self-highlighting row
 and the top-process list below it are what the shot is for, not any particular
 number.
 
-The UI is one pure function of one map. `examples/monitor.clj` is 184 lines,
+The UI is one pure function of one map. `examples/monitor.clj` is 185 lines,
 `examples/sysinfo.clj` (all the `/proc` reading) is 215, and the libadwaita
 bindings are 671. Core did not have to change much to allow it -- see
 [Extension points](internals.md#extension-points).
@@ -107,7 +107,7 @@ bindings are 671. Core did not have to change much to allow it -- see
 ## Widget gallery
 
 `bb gallery` -- every tag ported from PR #1 (and the basics around them), live
-and interactive: 57 distinct tags (54 of them the showcase set its test pins),
+and interactive: 58 distinct tags (55 of them the showcase set its test pins),
 the five adw ones among them, in fourteen sections under six sidebar headings
 (Input, Display, Layout, Collections, Navigation & Windows, libadwaita). It is
 the ported intent of the stale PR #1, rebuilt onto today's renderer rather than
@@ -121,7 +121,8 @@ highlight. Each section is a namespace under `examples/gallery/sections/` with
 an `initial-state` and a `page`; `examples/gallery/main.clj` holds the section
 table, the sidebar, the page chrome (title and Reset) and the one dispatch. The
 picture is the pickers section: `:color-dialog-button`, `:font-dialog-button`,
-a `:menu-button` that opens an `:emoji-chooser` as its popover, and the
+two `:popover`s (a menu that closes on a click, a slider that stays open), a
+`:menu-button` that opens an `:emoji-chooser`, and the
 `:about-dialog` (never embedded -- the button presents it).
 
 Built like the rest: one atom of plain values, the page derefs it once at the
@@ -224,7 +225,7 @@ bb bmi        # the BMI calculator
 bb monitor    # the libadwaita system monitor
 bb counter    # the glimmer counter
 bb todo       # dynamic list, entry, check buttons
-bb gallery    # the widget gallery: 57 tags, live
+bb gallery    # the widget gallery: 58 tags, live
 
 bb shot weather   # regenerate a screenshot (the app shoots itself, headless, at scale 2)
 LANG=cs_CZ.UTF-8 bb shot weather docs/images/weather-cs.png   # the same, in Czech

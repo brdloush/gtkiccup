@@ -18,8 +18,12 @@
   [:en :cs])
 
 (def language-names
-  "What the switcher shows. Each language names itself."
+  "The short name, for the switcher's button."
   {:en "EN" :cs "CS"})
+
+(def language-titles
+  "What the switcher's menu shows. Each language names itself."
+  {:en "English" :cs "Čeština"})
 
 (defonce ^{:doc "lang -> {key -> string-or-vector}. An atom so an app can
   register its own strings without this namespace knowing they exist."}

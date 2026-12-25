@@ -78,8 +78,9 @@
   (fn [_ [action name pid]]
     (case action
       ;; the copy button carries the process name and pid in its data vector
-      :monitor/toast-pid (when-let [o @overlay]
-                           (adw/toast! o (str name " is pid " pid)))
+      :monitor/copy-pid  (do (ui/copy-text! pid)
+                             (when-let [o @overlay]
+                               (adw/toast! o (str "Copied pid " pid " (" name ")"))))
       ;; the header refresh button takes no arguments
       :monitor/sample    (do (future (refresh-now!))
                              (when-let [o @overlay]
@@ -106,8 +107,8 @@
      [:icon-button {:slot :suffix
                     :icon "edit-copy-symbolic"
                     :class "flat"
-                    :tooltip "Show this pid in a toast"
-                    :on-click [:monitor/toast-pid name pid]}]]))
+                    :tooltip "Copy the pid"
+                    :on-click [:monitor/copy-pid name pid]}]]))
 
 (defn loading []
   [:status-page {:icon "utilities-system-monitor-symbolic"

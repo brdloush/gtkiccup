@@ -76,15 +76,15 @@
 (assert (= :en i18n/*lang*) "the language is read back out of the config")
 (def before (:label (:current (:vm @weather/state))))
 
-(weather/set-language! (weather/next-language i18n/*lang*))
+(weather/set-language! :cs)
 (def after (:label (:current (:vm @weather/state))))
 (println "6) switched:" (pr-str before) "->" (pr-str after))
-(assert (= :cs i18n/*lang*) "two languages, so next wraps to Czech")
+(assert (= :cs i18n/*lang*) "the language did not switch")
 (assert (= "Skoro jasno" after) "switching rebuilt the view model from the cache")
 (assert (= :cs (:lang (weather/read-config))) "the choice was written to disk")
 
-;; and back again, which is what the header button does twice
-(weather/set-language! (weather/next-language i18n/*lang*))
+;; and back again, as the header's menu does
+(weather/set-language! :en)
 (println "   and back:" (pr-str (:label (:current (:vm @weather/state)))))
 (assert (= :en i18n/*lang*))
 (assert (= before (:label (:current (:vm @weather/state)))))
