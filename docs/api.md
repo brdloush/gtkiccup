@@ -20,7 +20,7 @@
 | `(widget x)` | The GTK widget behind a lifecycle hook's event, a renderer element, or a node of `(:tree @current)`. |
 | `(set-dispatch! f)` | Where data handlers and data lifecycle hooks go. `nil` turns it off. |
 | `(popdown! x)` | Closes a popover. `x` is the `:ref` name (or the pointer) of the `:popover`, or of the `:menu-button` that opens it. An unknown name or a closed popover is a no-op. A GTK call. |
-| `(copy-text! text)` | Puts text on the desktop's clipboard. Throws when there is no display. A GTK call. |
+| `(copy-text! text)` | Puts text on the desktop's clipboard. See [Clipboard and links](widgets.md#clipboard-and-links). Throws when there is no display. A GTK call. |
 | `(open-uri! uri)` | Opens a uri in the user's app for it: `"https://..."` in the browser. The scheme is required. Returns at once; a uri nothing can open is not reported back. Needs GTK 4.10. A GTK call. |
 | `(later! f)` | Runs f on the GTK thread, soon. Safe from any thread. |
 | `(on-gtk-thread! f)` / `(on-gtk-thread! f ms)` | Same, but waits for the value and rethrows. Runs inline if already there. Waits up to `ms` (default 20000), then throws; it needs a running loop, so before `run` it can only time out. |

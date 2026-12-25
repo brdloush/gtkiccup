@@ -259,7 +259,7 @@ mouse button, on any widget, there is `:on-mouse-press`:
 
 ```clojure
 [:vbox {:on-mouse-press (fn [{:keys [button n-press x y]}]
-                          (when (= 8 button) (go-back!)))}
+                          (when (= 3 button) (select-row!)))}
  ...]
 ```
 
@@ -268,11 +268,38 @@ mouse button, on any widget, there is `:on-mouse-press`:
 the widget's own coordinates.
 
 It listens on the widget it is on, and goes when that widget goes, unlike
-`:on-key`. On the root it covers the whole window. A press reaches the innermost
-widget first and then every one around it, and a handler cannot stop it. That
-includes a **left press on a button**: GTK gives a button its click only at the
-release, so a row that acts on `:button 1` also hears presses on the buttons
-inside it. Use `:on-click` for a plain left click.
+`:on-key`. A press reaches the innermost widget first and then every one around
+it, and a handler cannot stop it. That includes a **left press on a button**:
+GTK gives a button its click only at the release, so a row that acts on
+`:button 1` also hears presses on the buttons inside it. Use `:on-click` for a
+plain left click.
+
+A **text entry keeps every press** for itself, so nothing around it hears one.
+For a button that must work everywhere, such as Back, put
+`:on-mouse-press-capture` on the root. It gets the same map, but the outermost
+widget comes first, before the widget under the pointer:
+
+```clojure
+[:vbox {:on-mouse-press-capture (fn [{:keys [button]}]
+                                  (when (= 8 button) (go-back!)))}
+ ...]
+```
+
+It does not take the press away: the widget under the pointer still gets it.
+
+## Clipboard and links
+
+Two calls for a handler, both on the GTK thread:
+
+```clojure
+[:button {:on-click #(ui/copy-text! "WXYZ-1234")} "Copy code"]
+[:button {:on-click #(ui/open-uri! "https://gtk.org")} "Open website"]
+```
+
+`copy-text!` shows nothing by itself, so tell the user it worked, for example
+with a toast (`examples/monitor.clj`). `open-uri!` needs the scheme, returns at
+once, and does not report a uri that nothing can open. For a plain link in the
+page there is the `:link` tag.
 
 ## Text children
 
@@ -438,7 +465,7 @@ Data compares equal across renders and can be logged, tested and replayed. A
 data handler with no dispatch fn set is refused when the view renders.
 
 The canonical form is the positional `[action & args]` vector -- `[:todo/toggle 3]`,
-`[:monitor/toast-pid name pid]`, `[:weather/units]`, `[:deck/key]` -- each routed by a
+`[:monitor/copy-pid name pid]`, `[:weather/units]`, `[:deck/key]` -- each routed by a
 single `ui/set-dispatch!` fn in the matching `examples/` app. The value a signal
 *produces* (an `:on-change`'s text, an `:on-toggle`'s bool, an `:on-key`'s event map) arrives in
 `:gtkiccup/args`, since GTK has no JS event object to interpolate placeholders from. A

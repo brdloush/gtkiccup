@@ -252,6 +252,19 @@
   (when (contains? changed :license-type)
     (g/about-dialog-set-license-type dlg (get g/license-type (:license-type p) 0))))
 
+(defn- mouse-press
+  "The signal spec of :on-mouse-press and its -capture twin: a click gesture
+   for any button, in propagation phase `phase`."
+  [phase]
+  {:signal "pressed"
+   :controller #(doto (g/gesture-click-new)
+                  (g/gesture-single-set-button 0))
+   :phase phase
+   :argtypes [:pointer :int :double :double :pointer]
+   :invoke (fn [f _w [gesture n-press x y _data]]
+             (f {:button  (g/gesture-single-get-current-button gesture)
+                 :n-press n-press :x x :y y}))})
+
 (def signals
   "hiccup prop -> how to wire it up. An atom so an optional namespace can add
    its own.
@@ -477,15 +490,13 @@
    ;; goes with the widget. In the bubble phase, unlike a key: the innermost
    ;; widget comes first. Every widget around it hears the press as well, also
    ;; when it is a left press on a button: GtkButton claims a click only at its
-   ;; release (measured with a real mouse, test/mouse_test.clj).
-   :on-mouse-press {:signal "pressed"
-                    :controller #(doto (g/gesture-click-new)
-                                   (g/gesture-single-set-button 0))
-                    :phase :bubble
-                    :argtypes [:pointer :int :double :double :pointer]
-                    :invoke (fn [f _w [gesture n-press x y _data]]
-                              (f {:button  (g/gesture-single-get-current-button gesture)
-                                  :n-press n-press :x x :y y}))}}))
+   ;; release (measured with a real mouse, test/mouse_test.clj). A text entry
+   ;; claims every press at once, so nothing around it hears one.
+   :on-mouse-press (mouse-press :bubble)
+
+   ;; The same, but the outermost widget first, before the widget under the
+   ;; pointer: what an app-wide Back button needs, to work over an entry too.
+   :on-mouse-press-capture (mouse-press :capture)}))
 
 (defonce ^{:doc "Controllers created for :on-key and friends, newest last.
   Kept so tests and a REPL can reach them; nothing in rendering reads this."}
@@ -639,9 +650,10 @@
       ;; :window because key events go to the toplevel; a controller on a
       ;; widget that never takes focus would never fire
       (let [host (if (= :window attach) (:window @current) widget)]
-        ;; Capture unless the signal asks otherwise, not GTK's default bubble. In the bubble phase the focused
-        ;; widget sees the key first, so a focused button would swallow space
-        ;; and activate itself -- which in a typing test restarts the whole run.
+        ;; Capture unless the signal asks otherwise, not GTK's default bubble.
+        ;; In the bubble phase the focused widget sees the key first, so a
+        ;; focused button would swallow space and activate itself -- which in a
+        ;; typing test restarts the whole run.
         (g/event-controller-set-phase target (phase g/phase))
         (g/widget-add-controller host target)
         (swap! controllers conj {:prop prop :controller target :host host})))

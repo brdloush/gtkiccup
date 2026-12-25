@@ -23,7 +23,11 @@
      [:hbox {:ref "row" :height 100 :on-mouse-press (note :row)}
       [:label {:ref "text" :width 200} "a row"]
       [:button {:ref "button" :width 200 :label "inside"
-                :on-click #(swap! seen conj [:click])}]])])
+                :on-click #(swap! seen conj [:click])}]])
+   [:hbox {:ref "around" :on-mouse-press (note :after)
+           :on-mouse-press-capture (note :before)}
+    [:entry {:ref "entry" :width 200}]
+    [:label {:ref "plain" :width 200} "a label"]]])
 
 ;; no titlebar, so the content starts at 0,0 of the output
 (def th (future (ui/run #'view :title "mouse test" :width 600 :height 300
@@ -42,11 +46,15 @@
 
 (println "1) a click gesture, on the widget itself, in the bubble phase")
 (def ctrls (filter #(= :on-mouse-press (:prop %)) @ui/controllers))
-(assert (= 2 (count ctrls)))
+(assert (= 3 (count ctrls)))
 (def row-ctrl (first (filter #(= (ffi/address (:host %)) (ffi/address (refs/resolve "row"))) ctrls)))
 (assert row-ctrl "the row's gesture is not on the row")
 (assert (= "GtkGestureClick" (on #(type-name (:controller row-ctrl)))))
 (assert (= (:bubble g/phase) (on #(ctrl-phase (:controller row-ctrl)))))
+
+(let [before (filter #(= :on-mouse-press-capture (:prop %)) @ui/controllers)]
+  (assert (= 1 (count before)))
+  (assert (= (:capture g/phase) (on #(ctrl-phase (:controller (first before)))))))
 
 (println "2) the handler gets a map")
 (on #(emit (:controller row-ctrl) "pressed" (int 2) 3.5 4.5))
@@ -54,7 +62,7 @@
 (assert (= [[:row {:button 0 :n-press 2 :x 3.5 :y 4.5}]] @seen) (str @seen))
 
 (if-not (System/getenv "GTKICCUP_HEADLESS")
-  (println "3-5) skipped: a virtual mouse is only for the headless cage (bb test)")
+  (println "3-6) skipped: a virtual mouse is only for the headless cage (bb test)")
   (let [m (mouse/connect!)
         size (on #(vector (g/widget-get-width (:window @ui/current))
                           (g/widget-get-height (:window @ui/current))))
@@ -91,7 +99,17 @@
     (assert (= [[:row 1] [:root 1] [:click]] (press! "button" :left 3)))
     (assert (= [[:row 8] [:root 8]] (press! "button" :back 2)))
 
-    (println "5) the gesture goes with its widget; the root's still works")
+    (println "5) -capture hears a press first, and over an entry it is the only one")
+    (assert (= [[:before 8] [:after 8] [:root 8]] (press! "plain" :back 3)))
+    ;; the plain label's press afterwards shows that no late one came in
+    (doseq [[b n] [[:left 1] [:back 8]]]
+      (let [got (press! "entry" b 1)]
+        (println "  " b "over the entry ->" got)
+        (point! "plain")
+        (assert (= [:before n] (first got)))
+        (assert (= [[:before n]] (mapv (fn [[k e]] [k (:button e)]) @seen)) (str @seen))))
+
+    (println "6) the gesture goes with its widget; the root's still works")
     (swap! state assoc :row? false)
     (until! "the row went" #(nil? (refs/resolve "row")))
     (assert (= [[:root 8]] (press! "root" :back 1)))
