@@ -715,6 +715,13 @@
 (defcfn css-provider-new "gtk_css_provider_new" [] :pointer)
 (defcfn css-provider-load-from-string "gtk_css_provider_load_from_string" [:pointer :string] :void)
 (defcfn display-get-default "gdk_display_get_default" [] :pointer)
+(defcfn display-get-clipboard "gdk_display_get_clipboard" [:pointer] :pointer)
+(defcfn clipboard-set-text "gdk_clipboard_set_text" [:pointer :string] :void)
+;; GTK 4.10. launch takes (launcher parent cancellable callback user-data) and
+;; keeps its own reference to the launcher until it is done.
+(defcfn uri-launcher-new "gtk_uri_launcher_new" [:string] :pointer)
+(defcfn uri-launcher-launch "gtk_uri_launcher_launch"
+  [:pointer :pointer :pointer :pointer :pointer] :void)
 (defcfn style-context-add-provider-for-display "gtk_style_context_add_provider_for_display"
   [:pointer :pointer :int] :void)
 

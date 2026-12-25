@@ -185,6 +185,31 @@
      (g/style-context-add-provider-for-display (g/display-get-default) p priority)
      p)))
 
+(defn copy-text!
+  "Puts `text` on the desktop's clipboard. Throws when there is no display. A
+   GTK call: use it from a handler, or through on-gtk-thread!."
+  [text]
+  (let [display (g/display-get-default)]
+    (when (g/null? display)
+      (throw (ex-info "no display, so no clipboard" {})))
+    (g/clipboard-set-text (g/display-get-clipboard display) (str text))
+    nil))
+
+(defn open-uri!
+  "Opens `uri` in the user's own app for it: a web address in the browser, a
+   mailto: in the mail program. It needs its scheme: \"https://gtk.org\", not
+   \"gtk.org\".
+
+   Returns nil at once. The desktop does the rest on its own time, and may ask
+   the user first; a uri it cannot open is not reported back. A GTK call: use
+   it from a handler, or through on-gtk-thread!."
+  [uri]
+  (let [launcher (g/uri-launcher-new (str uri))]
+    ;; the window is where a question from the desktop would be shown
+    (g/uri-launcher-launch launcher (:window @current) nil nil nil)
+    (g/object-unref launcher)
+    nil))
+
 (defn refresh!
   "Forces a re-render on the next main-loop turn.
 

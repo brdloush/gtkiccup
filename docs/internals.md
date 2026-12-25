@@ -7,12 +7,12 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 875 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
+| `src/gtkiccup/ffi.clj` | 882 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
 | `src/gtkiccup/widgets.clj` | 2059 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
 | `src/gtkiccup/renderer.clj` | 415 | Replicant's `IRender` protocol, for GTK |
-| `src/gtkiccup/core.clj` | 344 | the window, the main loop, the GTK thread, the public API |
+| `src/gtkiccup/core.clj` | 369 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 141 | named widget references, kept live by the renderer |
 | `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
 | `src/gtkiccup/list_view.clj` | 203 | the `:list-view` tag: a virtualized list whose rows are hiccup, each reconciled as a root of its own |

@@ -3,13 +3,20 @@
 ;; one that throws), and ui/popdown! closes it from code.
 (require '[babashka.ffi :as ffi :refer [defcfn]]
          '[gtkiccup.core :as ui] '[gtkiccup.ffi :as g] '[gtkiccup.ratom :as r]
-         '[gtkiccup.refs :as refs])
+         '[gtkiccup.refs :as refs] '[wl-pointer :as mouse])
 (defcfn emit "g_signal_emit_by_name" [:pointer :string :&] :void)
 (defcfn mapped "gtk_widget_get_mapped" [:pointer] :int)
 (defcfn popup "gtk_menu_button_popup" [:pointer] :void)
 (defcfn pop-child "gtk_popover_get_child" [:pointer] :pointer)
 (defcfn button-label "gtk_button_get_label" [:pointer] :string)
 (defcfn type-name "g_type_name_from_instance" [:pointer] :string)
+
+(defcfn state-flags "gtk_widget_get_state_flags" [:pointer] :int)
+(defcfn compute-bounds "gtk_widget_compute_bounds" [:pointer :pointer :pointer] :int)
+(defcfn native-surface "gtk_native_get_surface" [:pointer] :pointer)
+(defcfn native-offset "gtk_native_get_surface_transform" [:pointer :pointer :pointer] :void)
+(defcfn popup-x "gdk_popup_get_position_x" [:pointer] :int)
+(defcfn popup-y "gdk_popup_get_position_y" [:pointer] :int)
 
 (def state (r/atom {:close? true :n 0 :popover? true}))
 (def seen (atom []))
@@ -34,7 +41,8 @@
                     :on-click (fn [] (throw (ex-info "row failed" {})))}]]])]
      [:button {:ref "outside" :label "outside" :on-click #(swap! seen conj :outside)}]]))
 
-(def th (future (ui/run #'view :title "popover test" :width 300 :height 200)))
+(def th (future (ui/run #'view :title "popover test" :width 300 :height 200
+                        :window ui/chromeless-window)))
 
 (defn on [f] (ui/on-gtk-thread! f))
 (defn until!
@@ -113,6 +121,43 @@
 (open!)
 (click! "row")
 (until! "the new one closes too" (complement open?))
+
+(if-not (System/getenv "GTKICCUP_HEADLESS")
+  (println "8) skipped: a virtual mouse is only for the headless cage (bb test)")
+  (let [m    (mouse/connect!)
+        n    (:n @state)
+        size (on #(vector (g/widget-get-width (:window @ui/current))
+                          (g/widget-get-height (:window @ui/current))))]
+    (println "8) a real mouse click on a row runs it and closes the menu")
+    (reset! seen [])
+    (open!)
+    ;; The popover is a surface of its own: its place on the window's surface,
+    ;; plus where its content starts in it (the shadow), plus the row in that.
+    ;; Asked anew each time, because the compositor places it a moment after it
+    ;; opens. Until GTK shows the row hovered (PRELIGHT, 2), see mouse_test.
+    (let [i (atom 0)]
+      (until! "the mouse is over the row"
+              #(with-open [a (ffi/confined-arena)]
+                 (let [pop (refs/resolve "pop")
+                       row (refs/resolve "row")
+                       s   (native-surface pop)
+                       b   (ffi/alloc a [:array :float 4])
+                       dx  (ffi/alloc a :double)
+                       dy  (ffi/alloc a :double)]
+                   (compute-bounds row pop b)
+                   (native-offset pop dx dy)
+                   (let [[bx by w h] (ffi/read b [:array :float 4])]
+                     (apply mouse/move! m
+                            (+ (popup-x s) (ffi/read dx :double) bx (/ w 2)
+                               (rem (swap! i inc) 2))
+                            (+ (popup-y s) (ffi/read dy :double) by (/ h 2))
+                            size))
+                   (bit-test (state-flags row) 1)))))
+    (mouse/click! m :left)
+    (until! "the real click closed it" (complement open?))
+    (assert (= [true] @seen) (str @seen))
+    (assert (= (inc n) (:n @state)))
+    (mouse/close! m)))
 
 (ui/close!)
 (deref th 3000 nil)
