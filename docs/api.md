@@ -19,6 +19,7 @@
 | `chromeless-window` | The same, undecorated, for an app that draws its own top edge. |
 | `(widget x)` | The GTK widget behind a lifecycle hook's event, a renderer element, or a node of `(:tree @current)`. |
 | `(set-dispatch! f)` | Where data handlers and data lifecycle hooks go. `nil` turns it off. |
+| `(popdown! x)` | Closes a popover. `x` is the `:ref` name (or the pointer) of the `:popover`, or of the `:menu-button` that opens it. An unknown name or a closed popover is a no-op. A GTK call. |
 | `(later! f)` | Runs f on the GTK thread, soon. Safe from any thread. |
 | `(on-gtk-thread! f)` / `(on-gtk-thread! f ms)` | Same, but waits for the value and rethrows. Runs inline if already there. Waits up to `ms` (default 20000), then throws; it needs a running loop, so before `run` it can only time out. |
 | `(on-gtk-thread?)` | Whether the caller is on the loop's thread. |
@@ -64,13 +65,13 @@ tree has no way to point one node at another. A `:ref` prop names a widget, so
 another node can find it by name; the renderer registers the name when it
 builds the widget and drops it when the element is released, so the table only
 ever holds live widgets (and the end of `run` clears it). Names are strings; a
-keyword is accepted and folded to one.
+keyword or a vector (`["row-menu" 3]`) is accepted and folded to one.
 
 | | |
 | --- | --- |
 | `(register! name widget)` | Points `name` at `widget`. Returns the widget, so it composes into a spec. If that displaces another live widget, it records a pending collision for `render-done!`. |
 | `(unregister! name widget)` | Drops `name`, but only while it still points at `widget`: if a newer registration took the name over, that one is the truth and stays. Releasing the displaced widget also cancels its pending collision. |
-| `(resolve name)` | The widget `name` refers to, or nil. Anything that is not a name is taken to be a widget already, so props like `:stack` also accept a kept pointer. |
+| `(resolve name)` | The widget `name` refers to, or nil. A string, a keyword or a vector is a name; anything else is taken to be a widget already, so props like `:stack` also accept a kept pointer. |
 | `(clear!)` | Forgets everything: the names, pending collisions, and which names were already warned about. `run` calls it when its window goes, and tests between cases. |
 | `(names)` | The live ref names, sorted, for debugging. |
 | `(render-done!)` | End-of-render hook, called by `reconcile`: warns (once per name) about `:ref` collisions that survived the render -- two widgets live under one name. |

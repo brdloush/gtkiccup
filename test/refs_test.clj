@@ -26,6 +26,14 @@
 (assert (nil? (refs/resolve nil)))
 (println "   -> nil, not a dangling pointer")
 
+(println "2b) a vector is a name too, not a widget")
+(def tv (reconcile root-spec win nil (normalize [:vbox {} [:label {:ref ["row" 3]} "hi"]])))
+(assert (identical? (:widget (node tv 0)) (refs/resolve ["row" 3])))
+(assert (nil? (refs/resolve ["row" 4])) "an unknown vector is nil, not itself")
+(reconcile root-spec win tv (normalize [:vbox {}]))
+(assert (nil? (refs/resolve ["row" 3])))
+(println "   -> found, and dropped with its widget")
+
 (println "3) moving the ref points it at the new widget")
 (def t2 (reconcile root-spec win t
                    (normalize [:vbox {} [:label "x"] [:label {:ref "one"} "hi"]])))

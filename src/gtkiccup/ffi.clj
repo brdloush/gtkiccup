@@ -295,7 +295,11 @@
 (defcfn menu-button-set-child "gtk_menu_button_set_child" [:pointer :pointer] :void)
 (defcfn menu-button-set-popover "gtk_menu_button_set_popover" [:pointer :pointer] :void)
 (defcfn menu-button-get-popover "gtk_menu_button_get_popover" [:pointer] :pointer)
+(defcfn menu-button-popdown "gtk_menu_button_popdown" [:pointer] :void)
 (defcfn popover-get-type "gtk_popover_get_type" [] :long)
+(defcfn popover-new "gtk_popover_new" [] :pointer)
+(defcfn popover-set-child "gtk_popover_set_child" [:pointer :pointer] :void)
+(defcfn popover-popdown "gtk_popover_popdown" [:pointer] :void)
 ;; GType is a gsize; :long carries it on 64-bit
 (defcfn type-check-instance-is-a "g_type_check_instance_is_a" [:pointer :long] :int)
 (defcfn menu-button-set-has-frame "gtk_menu_button_set_has_frame" [:pointer :int] :void)
@@ -476,6 +480,8 @@
 (defcfn list-box-remove "gtk_list_box_remove" [:pointer :pointer] :void)
 ;; the wrapper row GTK put around a bare list-box child, among other uses
 (defcfn widget-get-parent "gtk_widget_get_parent" [:pointer] :pointer)
+;; the nearest ancestor of a GType, the widget itself included; NULL when none
+(defcfn widget-get-ancestor "gtk_widget_get_ancestor" [:pointer :long] :pointer)
 (defcfn list-box-set-selection-mode "gtk_list_box_set_selection_mode" [:pointer :int] :void)
 (defcfn list-box-set-show-separators "gtk_list_box_set_show_separators" [:pointer :int] :void)
 (defcfn list-box-get-row-at-index "gtk_list_box_get_row_at_index" [:pointer :int] :pointer)
@@ -670,6 +676,7 @@
 (defcfn about-dialog-set-authors "gtk_about_dialog_set_authors" [:pointer :pointer] :void)
 (defcfn about-dialog-set-license-type "gtk_about_dialog_set_license_type" [:pointer :int] :void)
 (defcfn object-set-data-full "g_object_set_data_full" [:pointer :string :pointer :pointer] :void)
+(defcfn object-set-data "g_object_set_data" [:pointer :string :pointer] :void)
 (defcfn object-get-data "g_object_get_data" [:pointer :string] :pointer)
 (defcfn window-set-modal "gtk_window_set_modal" [:pointer :int] :void)
 (defcfn window-set-transient-for "gtk_window_set_transient_for" [:pointer :pointer] :void)

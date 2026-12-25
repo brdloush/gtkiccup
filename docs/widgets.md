@@ -24,7 +24,8 @@ takes the common props below. `gtkiccup.adw` adds more -- see
 | `:separator` | `:orientation` -- `:vertical` makes it a vertical line, anything else a horizontal one, so a typo reads as `:horizontal` rather than failing | -- | -- |
 | `:scale` | `:min` `:max` `:step` `:value` `:draw-value` `:digits` (default: GTK derives it from `:step`, so 0 for the default step of 1) `:inverted` `:orientation` | `:on-change-value` | -- |
 | `:aspect-frame` | `:ratio` (1.0 = square), `:obey-child` (default true), `:xalign` `:yalign` (default 0.5, read at construction only) | -- | one child |
-| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary` | -- | one child: a `GtkPopover` (an `:emoji-chooser`, say) becomes the popover the button opens; anything else is the button's content, and replaces the icon or label |
+| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary` | -- | one child: a `GtkPopover` (a `:popover` or an `:emoji-chooser`) becomes the popover the button opens; anything else is the button's content, and replaces the icon or label |
+| `:popover` | `:close-on-click` (default false) -- a click on a widget inside closes it, once that widget's `:on-click` has run | -- | one child, shown when the `:menu-button` around it is clicked. Only a `:menu-button` can hold it. See [Menus](#menus). `test/popover_test.clj` |
 | `:box` | `:orientation` (default `:horizontal`), `:spacing` (default 0), `:homogeneous` | -- | any number. The same widget as `:hbox`/`:vbox` with the orientation as data |
 | `:frame` | `:label` (a string in the top border; nil or absent means none) | -- | one child |
 | `:grid` | `:row-spacing` `:column-spacing` `:row-homogeneous` `:column-homogeneous` | -- | children carry their cell: `:column` `:row` `:column-span` `:row-span` (defaults 0/0/1/1), read when appended -- see [limitations](limitations.md). `test/gallery_containers_test.clj` |
@@ -207,6 +208,31 @@ Keys are not an ordinary signal: they arrive through a `GtkEventController`,
 with a different callback signature and a return value. That is why entries in
 `gtkiccup.core/signals` may carry `:argtypes`, `:rettype`, `:controller` and
 `:attach` -- see [Extension points](internals.md#extension-points).
+
+## Menus
+
+A menu is a `:popover` inside a `:menu-button`:
+
+```clojure
+[:menu-button {:ref "more" :icon "view-more-symbolic" :tooltip "More"}
+ [:popover {:close-on-click true}
+  [:vbox {}
+   [:button {:has-frame false :on-click [:album/open]} "Go to album"]
+   [:button {:has-frame false :on-click [:artist/open]} "Go to artist"]]]]
+```
+
+GTK closes a popover on Escape and on a click outside it, but not on a click
+inside. `:close-on-click true` adds that: any `:on-click` in the popover closes
+it, by mouse or keyboard. The handler runs first, and the popover closes even
+when the handler throws. A click on something with no `:on-click` leaves it
+open. Leave the prop off for a popover that holds controls -- a volume slider,
+a form.
+
+To close one from code, use `(ui/popdown! "more")`, with the `:ref` of the
+button or of the popover.
+
+A popover takes **one** child. Put rows in a `:vbox`: a second child would
+replace the first.
 
 ## Text children
 

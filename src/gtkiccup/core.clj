@@ -59,6 +59,17 @@
     [:label {:replicant/on-render (fn [e] (measure! (ui/widget e)))} ...]"}
   widget r/widget)
 
+(defn popdown!
+  "Closes a popover. `x` is the :ref name (or the pointer) of the :popover, or
+   of the :menu-button that opens it. Nothing happens when the name is unknown
+   or the popover is already closed. A GTK call: use it from a handler, or
+   through on-gtk-thread!.
+
+   For a menu that should close when one of its rows is clicked, set
+   :close-on-click on the :popover instead."
+  [x]
+  (w/popdown! x))
+
 (defn set-dispatch!
   "Makes data usable as a handler. With a dispatch fn set,
 

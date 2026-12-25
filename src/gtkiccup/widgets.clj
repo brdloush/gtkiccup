@@ -131,6 +131,33 @@
   [w]
   (= 1 (g/type-check-instance-is-a w (g/popover-get-type))))
 
+(defn- set-close-on-click!
+  "Marks a popover that closes after a click inside it (:close-on-click). The
+   mark is object data on the popover, so :on-click finds it from the clicked
+   widget alone. Any non-NULL pointer will do; the popover's own is at hand."
+  [pop on?]
+  (g/object-set-data pop "gtkiccup-close-on-click" (when on? pop)))
+
+(defn- closing-popover
+  "The popover around `w` when it is marked :close-on-click, else nil. Only the
+   nearest popover counts: a click in a popover opened from inside another one
+   is not a click in the outer one."
+  [w]
+  (let [pop (g/widget-get-ancestor w (g/popover-get-type))]
+    (when-not (or (g/null? pop)
+                  (g/null? (g/object-get-data pop "gtkiccup-close-on-click")))
+      pop)))
+
+(defn popdown!
+  "See gtkiccup.core/popdown!."
+  [x]
+  (when-let [w (refs/resolve x)]
+    (cond
+      (g/null? w)  nil
+      (popover? w) (g/popover-popdown w)
+      (= "GtkMenuButton" (g/type-name-from-instance w)) (g/menu-button-popdown w)))
+  nil)
+
 (defn text-view-text
   "The whole text of a :text-view. It lives in the view's GtkTextBuffer, and
    reading it takes a start and an end GtkTextIter: 80-byte stack structs on
@@ -244,8 +271,16 @@
      :attach    :window to add the controller to the toplevel instead of the
                 widget, which is what key handling wants"
   (atom
+  ;; GTK closes a popover on a click outside it, never on one inside, so a menu
+  ;; row would leave its menu open. In a :close-on-click popover the click
+  ;; closes it here: on "clicked", so Enter and Space count too, and after the
+  ;; handler, so the handler still sees the menu open. Closed even when the
+  ;; handler throws.
   {:on-click  {:signal "clicked"
-               :invoke (fn [f _w _args] (f))}
+               :invoke (fn [f w _args]
+                         (if-let [pop (closing-popover w)]
+                           (try (f) (finally (g/popover-popdown pop)))
+                           (f)))}
    ;; The GtkEditables (:entry and friends) emit "changed" themselves; a
    ;; GtkTextView's text, and its "changed", live on its GtkTextBuffer.
    :on-change {:signal "changed"
@@ -1285,8 +1320,20 @@
                   :append (fn [parent child _props] (g/aspect-frame-set-child parent child))
                   :remove (fn [parent _child _props] (g/aspect-frame-set-child parent nil))}
 
-   ;; A button that opens something. A child that is a GtkPopover (an
-   ;; :emoji-chooser, say) becomes the popover it opens; any other child is the
+   ;; What a :menu-button opens: put it inside one. It has a surface of its own
+   ;; and only a menu button gives it a place to point at, so no other tag can
+   ;; hold it. gtk_popover_set_child replaces, hence one child.
+   :popover {:ctor   (fn [p]
+                       (doto (g/popover-new)
+                         (set-close-on-click! (:close-on-click p))))
+             :apply  (fn [w p changed]
+                       (when (contains? changed :close-on-click)
+                         (set-close-on-click! w (:close-on-click p))))
+             :append (fn [parent child _props] (g/popover-set-child parent child))
+             :remove (fn [parent _child _props] (g/popover-set-child parent nil))}
+
+   ;; A button that opens something. A child that is a GtkPopover (a :popover or
+   ;; an :emoji-chooser) becomes the popover it opens; any other child is the
    ;; button's content. Set as content, a popover drew nothing, hid the icon,
    ;; and left nothing to open. With no popover the button is inert, which is
    ;; what a visual mock wants.

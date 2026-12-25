@@ -11,7 +11,8 @@
 
    The renderer registers the name when it builds the widget and drops it when
    the element is released, so the table only ever holds live widgets. Names
-   are strings; a keyword is accepted and folded to one.
+   are strings; a keyword is accepted and folded to one, and so is a vector:
+   `{:ref [\"row-menu\" 3]}` names one of many without building a string.
 
    A spec that resolves a ref while it is being constructed may find its
    sibling is not built yet -- construction order follows the tree. The
@@ -115,12 +116,13 @@
   nil)
 
 (defn resolve
-  "The widget `name` refers to, or nil. Anything that is not a name is taken
-   to be a widget already, so `:stack` can also be handed a kept pointer."
+  "The widget `name` refers to, or nil. A name is a string, a keyword or a
+   vector. Anything else is taken to be a widget already, so `:stack` can also
+   be handed a kept pointer."
   [name]
   (cond
     (nil? name) nil
-    (or (string? name) (keyword? name)) (get @refs (key-of name))
+    (or (string? name) (keyword? name) (vector? name)) (get @refs (key-of name))
     :else name))
 
 (defn clear!
