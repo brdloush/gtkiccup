@@ -21,8 +21,8 @@ scripts/headless bb test/keyed_test.clj   # one file, headless
 ```
 
 Both tasks run the same files. A failing file does not stop the run: the
-runner collects the failures and ends with either `SUITE OK files=47` or
-`SUITE FAILED n of 47 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
+runner collects the failures and ends with either `SUITE OK files=48` or
+`SUITE FAILED n of 48 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
 holds the file list; `test` is that task wrapped in `scripts/headless`. A new
 test file that is not in that list silently never runs.
 
@@ -95,6 +95,7 @@ windows on the desktop: those windows are meant to be seen.
 | `overlay_test.clj` | a real window: a floating `:slot :over` child starts in the corner its `:halign`/`:valign` name, and moving it to another corner moves it on screen, read back with `gtk_widget_compute_bounds` -- GtkOverlay places floating children from their align, so a bare property change left it where it was |
 | `overlay_split_view_test.clj` | both slots fill; the width props (fraction, min, max) land where GTK reads them and stay reactive; swapping slots keeps one widget per slot |
 | `view_stack_test.clj` | pages are added by `:name` and titled by `:title` / `:icon`; the starting page is picked once the children are in; switching by name works; a removed page leaves the stack; `:on-switch` reports the page by name -- for the page chosen at build as well as for a switch |
+| `transition_test.clj` | a real window: a switch in a `:view-stack` with `:enable-transitions` and in a `:stack` with a `:transition-type` reports true, then false, through `:on-transition-running`; without the prop a `:view-stack` still reports both, with nothing to see in between; the crossfade props land at build, on a change, and go back to their defaults |
 | `clamp_test.clj` | core `:clamp` is a centred box and turns `:max` into a width request, `:min` is read by nobody, and a changed `:max` on an existing clamp is not re-applied; loading `gtkiccup.adw` swaps in the real `AdwClamp` with its documented 600 default |
 | `view_switcher_test.clj` | bound to the stack by its `:ref` name, resolved even when the stack was built later; `:policy` reactive; dropping `:stack` unbinds |
 | `sysinfo_test.clj` | the `/proc` readings, formatting, and a machine with no swap |

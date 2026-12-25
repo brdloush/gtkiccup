@@ -39,7 +39,7 @@ takes the common props below. `gtkiccup.adw` adds more -- see
 | `:list-view` | `:items` -- a vector of plain data, one entry per row; `:row` -- how an item becomes hiccup: a tag or alias keyword (`[row item]`, so an alias gets the item as its attrs) or a fn of the item. Keep `:row` stable: a new value rebuilds every row. A **virtualized** list: GTK builds widgets only for about 30 rows around the screen and reuses them as the list scrolls. Each row is reconciled on its own, so only what differs between two items changes; an item that changes while its row is on screen renders again in place. Rows are not selectable, activatable or focusable as a whole -- put buttons in them. The theme styles the cells (`gridview > child`: padding, hover, selection); reset that in CSS for plain rows. See [limitations](limitations.md#list-view) | -- (handlers go in the rows) | none: the rows come from `:items`. Must be the direct child of a `:scrolled`. `test/list_view_test.clj` |
 | `:flow-box` | `:selection-mode` (default `:single`), `:selected` -- one index or a vector of indices (with `:multiple`), `:min-children-per-line` (default 0), `:max-children-per-line` (default 7 -- GTK's own), `:row-spacing` `:column-spacing` (default 0), `:homogeneous` | `:on-selected` -- the index, or the vector of indices in `:multiple` mode | children flow into columns, each auto-wrapped in a `:flow-box-child` |
 | `:flow-box-child` | -- | -- | one child. Needed when the cell itself carries props |
-| `:stack` | `:transition-type` (`:none` `:crossfade` `:slide-right` `:slide-left` `:slide-up` `:slide-down` `:slide-left-right` `:slide-up-down`; default `:none`, and any other keyword falls back to `:none`), `:transition-duration` (ms, default 200), `:hhomogeneous` `:vhomogeneous` (default true), `:visible-child` -- the page's name; an unknown name is skipped, not an error | `:on-switch` -- the new visible name | children are pages by their `:name`; `:title`/`:icon` (read at append -- see [limitations](limitations.md)). `test/gallery_stack_test.clj` |
+| `:stack` | `:transition-type` (`:none` `:crossfade` `:slide-right` `:slide-left` `:slide-up` `:slide-down` `:slide-left-right` `:slide-up-down`; default `:none`, and any other keyword falls back to `:none`), `:transition-duration` (ms, default 200), `:hhomogeneous` `:vhomogeneous` (default true), `:visible-child` -- the page's name; an unknown name is skipped, not an error | `:on-switch` -- the new visible name; `:on-transition-running` -- see [Page transitions](#page-transitions) | children are pages by their `:name`; `:title`/`:icon` (read at append -- see [limitations](limitations.md)). `test/gallery_stack_test.clj` |
 | `:stack-page` | -- | -- | any number of children; the content holder for one `:stack` page (`:name`/`:title`/`:icon` live on this element's props, read by the stack) |
 | `:stack-switcher` | `:stack` -- the stack's `:ref` name (see [refs](api.md#gtkiccuprefs)), or a kept pointer | -- | --. A row of pills; binding is retried after the children are in, so order in the tree is free |
 | `:stack-sidebar` | `:stack` -- same reference rule | -- | --. The list beside the stack |
@@ -208,6 +208,24 @@ Keys are not an ordinary signal: they arrive through a `GtkEventController`,
 with a different callback signature and a return value. That is why entries in
 `gtkiccup.core/signals` may carry `:argtypes`, `:rettype`, `:controller` and
 `:attach` -- see [Extension points](internals.md#extension-points).
+
+## Page transitions
+
+`:stack` animates a page switch with `:transition-type`, the `:view-stack` from
+`gtkiccup.adw` with `:enable-transitions true` (a crossfade). On both,
+`:on-transition-running` gets `true` when the animation starts and `false` when
+it ends:
+
+```clojure
+[:stack {:visible-child page :transition-type :crossfade :transition-duration 150
+         :on-transition-running (fn [running?] (when-not running? (drop-old-page!)))}
+ ...]
+```
+
+The end is when the page that was left is no longer drawn, so that is the time
+to drop its content. A stack animates only while it is on screen: a switch
+before that may report nothing. A `:view-stack` with the crossfade off reports
+both, one right after the other (`test/transition_test.clj`).
 
 ## Menus
 
@@ -446,7 +464,7 @@ local app that only parents windows. The app id is a different identity from
 | `:icon-button` | `:icon` | -- |
 | `:adw-window` | -- | one child |
 | `:overlay-split-view` | `:show-sidebar` (default `true`), `:sidebar-width-fraction` (default 0.4), `:min-sidebar-width` / `:max-sidebar-width` (defaults 320/420, where libadwaita's own are 180/280; in the split view's width unit, which is sp by default. The C setters take doubles, and gtkiccup converts) | `:slot :sidebar` for the pane that floats over, everything else is the content |
-| `:view-stack` | `:visible-child-name` (by name; an unknown name is skipped until that page exists), `:h-homogeneous` (default `true`), `:v-homogeneous` (default `false`) | pages are children with a `:name`; `:title` / `:icon` show on a switcher. `:on-switch` fires with the visible page's name -- including once when the first page is picked at build, which is not a switch, so a handler that counts user switches has to notice that first call (`test/view_stack_test.clj` step 5) |
+| `:view-stack` | `:visible-child-name` (by name; an unknown name is skipped until that page exists), `:h-homogeneous` (default `true`), `:v-homogeneous` (default `false`), `:enable-transitions` (crossfade between pages, default `false`) and `:transition-duration` (ms, default 200), both libadwaita 1.7 | pages are children with a `:name`; `:title` / `:icon` show on a switcher. `:on-switch` fires with the visible page's name -- including once when the first page is picked at build, which is not a switch, so a handler that counts user switches has to notice that first call (`test/view_stack_test.clj` step 5). `:on-transition-running` as on [`:stack`](#page-transitions) |
 | `:view-switcher` | `:stack` -- a `:ref` name or a kept pointer --, `:policy` `:wide` (the pill bar, the default) / `:narrow` (the icon row) | -- |
 
 A slot is a plain `:slot` prop on the **child**, which the parent's `:append`

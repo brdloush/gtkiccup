@@ -106,6 +106,11 @@
 (defcfn view-stack-child-by-name "adw_view_stack_get_child_by_name" [:pointer :string] :pointer)
 (defcfn view-stack-set-hhomogeneous "adw_view_stack_set_hhomogeneous" [:pointer :int] :void)
 (defcfn view-stack-set-vhomogeneous "adw_view_stack_set_vhomogeneous" [:pointer :int] :void)
+;; libadwaita 1.7. A binding is looked up on its first call, so an older
+;; libadwaita fails only in an app that uses these.
+(defcfn view-stack-set-enable-transitions "adw_view_stack_set_enable_transitions" [:pointer :int] :void)
+(defcfn view-stack-set-transition-duration "adw_view_stack_set_transition_duration" [:pointer :int] :void)
+(defcfn view-stack-get-transition-running "adw_view_stack_get_transition_running" [:pointer] :int)
 (defcfn view-stack-get-page "adw_view_stack_get_page" [:pointer :pointer] :pointer)
 (defcfn page-get-title "adw_view_stack_page_get_title" [:pointer] :string)
 (defcfn page-get-name "adw_view_stack_page_get_name" [:pointer] :string)
@@ -443,11 +448,26 @@
    ;; shows. The visible page is by name too, and since a page only exists
    ;; once its child has landed, the starting page is set in :after-children,
    ;; the way a carousel's is.
+   ;; The crossfade props are touched only when an app gives them: their
+   ;; setters need libadwaita 1.7.
    :view-stack {:ctor   (fn [p]
-                          (doto (view-stack-new)
-                            (view-stack-set-hhomogeneous (g/->gbool (:h-homogeneous p true)))
-                            (view-stack-set-vhomogeneous (g/->gbool (:v-homogeneous p false)))))
+                          (let [w (view-stack-new)]
+                            (view-stack-set-hhomogeneous w (g/->gbool (:h-homogeneous p true)))
+                            (view-stack-set-vhomogeneous w (g/->gbool (:v-homogeneous p false)))
+                            (when (contains? p :enable-transitions)
+                              (view-stack-set-enable-transitions w (g/->gbool (:enable-transitions p))))
+                            (when (contains? p :transition-duration)
+                              (view-stack-set-transition-duration w (int (:transition-duration p))))
+                            w))
                  :apply (fn [w p changed]
+                          ;; before the page: a render that turns the crossfade
+                          ;; on and switches should fade that switch
+                          (when (contains? changed :enable-transitions)
+                            (view-stack-set-enable-transitions
+                             w (g/->gbool (:enable-transitions p false))))
+                          (when (contains? changed :transition-duration)
+                            (view-stack-set-transition-duration
+                             w (int (:transition-duration p 200))))
                           (when (contains? changed :visible-child-name)
                             ;; unknown names are skipped, not warned about:
                             ;; the page may be this render's, not yet added
@@ -691,6 +711,16 @@
          (view-stack-get-visible-name w)
          (g/stack-get-visible-child-name w))))
   ;; a notify callback takes (instance, pspec, user_data)
+  {:argtypes [:pointer :pointer :pointer]})
+
+(ui/register-signal!
+  :on-transition-running
+  "notify::transition-running"
+  ;; two stacks again, told apart the same way
+  (fn [f w _args]
+    (f (g/<-gbool (if (= "AdwViewStack" (g/type-name-from-instance w))
+                    (view-stack-get-transition-running w)
+                    (g/stack-get-transition-running w)))))
   {:argtypes [:pointer :pointer :pointer]})
 
 (defn toast!

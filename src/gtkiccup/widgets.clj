@@ -397,6 +397,15 @@
                :argtypes [:pointer :pointer :pointer]
                :invoke (fn [f w _args] (f (g/stack-get-visible-child-name w)))}
 
+   ;; The page animation starting (true) or ending (false), as a property
+   ;; notification. A stack animates only while it is mapped, so a switch
+   ;; before the window shows reports nothing. gtkiccup.adw widens this one to
+   ;; its :view-stack, like :on-switch.
+   :on-transition-running
+   {:signal "notify::transition-running"
+    :argtypes [:pointer :pointer :pointer]
+    :invoke (fn [f w _args] (f (g/<-gbool (g/stack-get-transition-running w))))}
+
    ;; Notebook tab switches. The C callback is (instance, page-widget,
    ;; page-num, data), and the handler gets just the index.
    :on-switch-page {:signal "switch-page"

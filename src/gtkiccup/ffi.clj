@@ -523,6 +523,7 @@
 (defcfn stack-set-visible-child-name "gtk_stack_set_visible_child_name" [:pointer :string] :void)
 (defcfn stack-get-visible-child-name "gtk_stack_get_visible_child_name" [:pointer] :string)
 (defcfn stack-set-transition-type "gtk_stack_set_transition_type" [:pointer :int] :void)
+(defcfn stack-get-transition-running "gtk_stack_get_transition_running" [:pointer] :int)
 (defcfn stack-set-transition-duration "gtk_stack_set_transition_duration" [:pointer :int] :void)
 (defcfn stack-set-hhomogeneous "gtk_stack_set_hhomogeneous" [:pointer :int] :void)
 (defcfn stack-set-vhomogeneous "gtk_stack_set_vhomogeneous" [:pointer :int] :void)
