@@ -22,7 +22,7 @@ around them.
 | `examples/` | example apps (counter, todo, monitor, weather, bmi, deck, gallery) and their pure models |
 | `test/` | one script per file, run against real GTK |
 | `docs/` | the long-form documentation; `docs/images/` holds the screenshots |
-| `scripts/` | `headless` (the cage wrapper), `wl_output.clj` (sizes the headless output for `bb shot`), `examples-docs-check.clj` (a doc check) |
+| `scripts/` | `headless` (the cage wrapper), `wl_output.clj` (sizes the headless output for `bb shot`), `wl_pointer.clj` (a virtual mouse for tests, headless only), `examples-docs-check.clj` (a doc check) |
 | `dev/enum.clj` | reads enum values out of a GIR typelib: `bb dev/enum.clj Adw ViewSwitcherPolicy` |
 
 ## Running things

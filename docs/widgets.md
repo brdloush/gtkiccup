@@ -206,8 +206,8 @@ which is Delete).
 
 Keys are not an ordinary signal: they arrive through a `GtkEventController`,
 with a different callback signature and a return value. That is why entries in
-`gtkiccup.core/signals` may carry `:argtypes`, `:rettype`, `:controller` and
-`:attach` -- see [Extension points](internals.md#extension-points).
+`gtkiccup.core/signals` may carry `:argtypes`, `:rettype`, `:controller`,
+`:attach` and `:phase` -- see [Extension points](internals.md#extension-points).
 
 ## Page transitions
 
@@ -251,6 +251,28 @@ button or of the popover.
 
 A popover takes **one** child. Put rows in a `:vbox`: a second child would
 replace the first.
+
+## Mouse buttons
+
+`:on-click` is a button's own signal: a left click, or Enter. For any other
+mouse button, on any widget, there is `:on-mouse-press`:
+
+```clojure
+[:vbox {:on-mouse-press (fn [{:keys [button n-press x y]}]
+                          (when (= 8 button) (go-back!)))}
+ ...]
+```
+
+`:button` is GTK's number: 1 left, 2 middle, 3 right, 8 back, 9 forward.
+`:n-press` is 2 for the second press of a double click, and `:x` `:y` are in
+the widget's own coordinates.
+
+It listens on the widget it is on, and goes when that widget goes, unlike
+`:on-key`. On the root it covers the whole window. A press reaches the innermost
+widget first and then every one around it, and a handler cannot stop it. That
+includes a **left press on a button**: GTK gives a button its click only at the
+release, so a row that acts on `:button 1` also hears presses on the buttons
+inside it. Use `:on-click` for a plain left click.
 
 ## Text children
 

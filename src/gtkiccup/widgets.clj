@@ -269,7 +269,9 @@
      :controller (fn [] ptr) for input that arrives through a
                 GtkEventController rather than a signal on the widget
      :attach    :window to add the controller to the toplevel instead of the
-                widget, which is what key handling wants"
+                widget, which is what key handling wants
+     :phase     the controller's propagation phase, a key of
+                gtkiccup.ffi/phase. Default :capture, also for keys"
   (atom
   ;; GTK closes a popover on a click outside it, never on one inside, so a menu
   ;; row would leave its menu open. In a :close-on-click popover the click
@@ -469,7 +471,21 @@
                                      :key name
                                      ;; nil unless the key actually types
                                      ;; something printable
-                                     :char (g/keyval-char keyval)))))}}))
+                                     :char (g/keyval-char keyval)))))}
+
+   ;; Any mouse button, on any widget. On the widget and not the window, so it
+   ;; goes with the widget. In the bubble phase, unlike a key: the innermost
+   ;; widget comes first. Every widget around it hears the press as well, also
+   ;; when it is a left press on a button: GtkButton claims a click only at its
+   ;; release (measured with a real mouse, test/mouse_test.clj).
+   :on-mouse-press {:signal "pressed"
+                    :controller #(doto (g/gesture-click-new)
+                                   (g/gesture-single-set-button 0))
+                    :phase :bubble
+                    :argtypes [:pointer :int :double :double :pointer]
+                    :invoke (fn [f _w [gesture n-press x y _data]]
+                              (f {:button  (g/gesture-single-get-current-button gesture)
+                                  :n-press n-press :x x :y y}))}}))
 
 (defonce ^{:doc "Controllers created for :on-key and friends, newest last.
   Kept so tests and a REPL can reach them; nothing in rendering reads this."}
@@ -587,8 +603,8 @@
    connection's destroy-notify by more than a finalizer pass."
   [widget prop holder]
   (let [sig      (@signals prop)
-        {:keys [signal invoke argtypes rettype controller attach]
-         :or   {argtypes [:pointer :pointer] rettype :void}} sig
+        {:keys [signal invoke argtypes rettype controller attach phase]
+         :or   {argtypes [:pointer :pointer] rettype :void phase :capture}} sig
         ;; :signal and :argtypes may be (fn [widget] ...) when the wiring
         ;; depends on the widget's actual GType -- :on-selected serves both
         ;; GtkListBox and GtkFlowBox from one prop.
@@ -623,10 +639,10 @@
       ;; :window because key events go to the toplevel; a controller on a
       ;; widget that never takes focus would never fire
       (let [host (if (= :window attach) (:window @current) widget)]
-        ;; Capture, not the default bubble. In the bubble phase the focused
+        ;; Capture unless the signal asks otherwise, not GTK's default bubble. In the bubble phase the focused
         ;; widget sees the key first, so a focused button would swallow space
         ;; and activate itself -- which in a typing test restarts the whole run.
-        (g/event-controller-set-phase target (:capture g/phase))
+        (g/event-controller-set-phase target (phase g/phase))
         (g/widget-add-controller host target)
         (swap! controllers conj {:prop prop :controller target :host host})))
     target))

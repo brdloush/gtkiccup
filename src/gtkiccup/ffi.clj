@@ -135,6 +135,11 @@
 ;; -- input (event controllers) ----------------------------------------------
 (defcfn event-controller-key-new "gtk_event_controller_key_new" [] :pointer)
 (defcfn event-controller-scroll-new "gtk_event_controller_scroll_new" [:int] :pointer)
+(defcfn gesture-click-new "gtk_gesture_click_new" [] :pointer)
+;; which button a gesture listens to; 0 is any. A new click gesture has 1.
+(defcfn gesture-single-set-button "gtk_gesture_single_set_button" [:pointer :uint] :void)
+;; the button of the press being handled
+(defcfn gesture-single-get-current-button "gtk_gesture_single_get_current_button" [:pointer] :uint)
 (defcfn widget-add-controller "gtk_widget_add_controller" [:pointer :pointer] :void)
 (defcfn event-controller-set-phase "gtk_event_controller_set_propagation_phase" [:pointer :int] :void)
 

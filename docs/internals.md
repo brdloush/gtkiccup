@@ -7,9 +7,9 @@ running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 870 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
+| `src/gtkiccup/ffi.clj` | 875 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 2043 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/widgets.clj` | 2059 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
 | `src/gtkiccup/renderer.clj` | 415 | Replicant's `IRender` protocol, for GTK |
 | `src/gtkiccup/core.clj` | 344 | the window, the main loop, the GTK thread, the public API |
@@ -395,7 +395,7 @@ the core tags -- along with window types, signals and a stylesheet, from outside
 | --- | --- |
 | `widgets` / `signals` are atoms | `register-widget!` and `register-signal!` add tags and events from another namespace |
 | signals carry `:argtypes` / `:rettype` | not every signal is `(instance, data) -> void`. A key handler is five arguments and returns whether it consumed the event |
-| signals carry `:controller` / `:attach` | input arrives through a `GtkEventController`, which you connect to and then add to a widget -- `:attach :window` puts it on the toplevel. Every controller is added in the **capture** phase, so a focused widget cannot swallow the key first |
+| signals carry `:controller` / `:attach` / `:phase` | input arrives through a `GtkEventController`, which you connect to and then add to a widget -- `:attach :window` puts it on the toplevel. A controller is added in the **capture** phase, so a focused widget cannot swallow the key first, unless `:phase` says otherwise: `:on-mouse-press` asks for `:bubble`, the innermost widget first |
 | signals carry `:target`, and a `:signal` / `:argtypes` may be a fn | `:target` `(fn [widget] ptr)` connects on a helper object the widget owns -- a scrollbar's `value-changed` is on its adjustment. A fn `:signal` / `:argtypes` is called with the widget, so one prop can serve two GTypes -- `:on-selected` for a list box and a flow box |
 | `run` takes `:css` | installed right after `gtk_init`, before the first render. CSS from `:on-ready` is too late for anything the first render measured: a GtkLabel asked for its Pango layout then keeps it, default font and all, until its text changes -- and in a chromeless window nothing restyles the window later to rescue it |
 | `run` takes `:on-render` | called after *every* render, once the widgets carry this frame's props. Too early to measure anything on the first render: nothing is laid out yet |
