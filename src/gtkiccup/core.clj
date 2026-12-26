@@ -25,9 +25,11 @@
             [gtkiccup.refs :as refs]
             [gtkiccup.renderer :as r]
             [gtkiccup.widgets :as w]
-            ;; for side effects: registers :list-view (it needs the renderer,
-            ;; which needs the widget tables, so it cannot live in widgets)
-            [gtkiccup.list-view]))
+            ;; for side effects: they register :list-view and :menu-button's
+            ;; :popover prop (both need the renderer, which needs the widget
+            ;; tables, so they cannot live in widgets)
+            [gtkiccup.list-view]
+            [gtkiccup.menu-button]))
 
 ;; ---------------------------------------------------------------------------
 ;; the tables, and the app state, re-exported

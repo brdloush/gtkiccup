@@ -24,7 +24,7 @@ takes the common props below. `gtkiccup.adw` adds more -- see
 | `:separator` | `:orientation` -- `:vertical` makes it a vertical line, anything else a horizontal one, so a typo reads as `:horizontal` rather than failing | -- | -- |
 | `:scale` | `:min` `:max` `:step` `:value` `:draw-value` `:digits` (default: GTK derives it from `:step`, so 0 for the default step of 1) `:inverted` `:orientation` | `:on-change-value` | -- |
 | `:aspect-frame` | `:ratio` (1.0 = square), `:obey-child` (default true), `:xalign` `:yalign` (default 0.5, read at construction only) | -- | one child |
-| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary` | -- | one child: a `GtkPopover` (a `:popover` or an `:emoji-chooser`) becomes the popover the button opens; anything else is the button's content, and replaces the icon or label |
+| `:menu-button` | `:icon` `:label` `:has-frame` (default false, unlike `:button`) `:primary`, `:popover` (hiccup: the popover to open, built when the button is first pressed; see [Menus](#menus)) | -- | one child: a `GtkPopover` (a `:popover` or an `:emoji-chooser`) becomes the popover the button opens; anything else is the button's content, and replaces the icon or label |
 | `:popover` | `:close-on-click` (default false) -- a click on a widget inside closes it, once that widget's `:on-click` has run | -- | one child, shown when the `:menu-button` around it is clicked. Only a `:menu-button` can hold it. See [Menus](#menus). `test/popover_test.clj` |
 | `:box` | `:orientation` (default `:horizontal`), `:spacing` (default 0), `:homogeneous` | -- | any number. The same widget as `:hbox`/`:vbox` with the orientation as data |
 | `:frame` | `:label` (a string in the top border; nil or absent means none) | -- | one child |
@@ -251,6 +251,25 @@ button or of the popover.
 
 A popover takes **one** child. Put rows in a `:vbox`: a second child would
 replace the first.
+
+A popover that is a child is built together with its button, open or not. In a
+list where every row has a menu, that can be more than half of the widgets.
+There, give the popover as the `:popover` prop: the same hiccup, built when the
+button is first pressed.
+
+```clojure
+[:menu-button {:icon "view-more-symbolic" :tooltip "More"
+               :popover [:popover {:close-on-click true}
+                         [:vbox {} ...]]}]
+```
+
+It is kept after that, so only the first press builds. A change to the prop
+shows at once while the popover is open, and at the next press while it is
+closed. Handlers, aliases, `:ref`s and hooks work in it as anywhere else, but
+they exist only after the first press: until then a `:ref` in it is unknown,
+and a mistake in its hiccup is not reported. An alias or a component fn
+(`:popover [:app/row-menu {:i 3}]`) also keeps its body from running until the
+press. Use the prop or a child, not both (`test/lazy_popover_test.clj`).
 
 ## Mouse buttons
 

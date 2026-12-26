@@ -14,6 +14,8 @@ around them.
 | `src/gtkiccup/hiccup.clj` | `normalize` (validation, text children) and `->replicant` (translation) |
 | `src/gtkiccup/renderer.clj` | Replicant's `IRender` protocol for GTK |
 | `src/gtkiccup/ffi.clj` | raw `defcfn` bindings |
+| `src/gtkiccup/list_view.clj` | `:list-view`, the virtualized list |
+| `src/gtkiccup/menu_button.clj` | `:menu-button`'s `:popover` prop: a popover built on the first press |
 | `src/gtkiccup/ratom.clj` | reactive atom |
 | `src/gtkiccup/alias.clj` | components as data: namespaced-keyword tags, expanded late and cached on their attrs |
 | `src/gtkiccup/refs.clj` | named widget references (`:ref`), for APIs that link two widgets |

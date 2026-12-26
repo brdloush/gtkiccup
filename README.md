@@ -71,7 +71,8 @@ GTK widgets, and keeps them up to date as the state changes.
 - **Long lists stay fast.** `[:list-view {:items tracks :row :app/row}]` is a
   virtualized list: GTK builds widgets only for the rows around the screen
   (about 30) and reuses them as the list scrolls, so a list of 1,000 opens
-  about as fast as a list of 30.
+  about as fast as a list of 30. A menu given as `[:menu-button {:popover ...}]`
+  is built when it is first opened, so a menu in every row costs nothing.
 
 ## Background
 

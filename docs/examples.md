@@ -233,7 +233,7 @@ bb shot monitor
 bb shot deck
 bb shot gallery
 bb shot bmi
-bb test       # all forty-three test files, in a headless cage (see testing.md)
+bb test       # all test files, in a headless cage (see testing.md)
 bb dev        # nREPL server on 1667, for editor-driven work
 
 bb install-desktop     # Linux: make the apps look native in the switcher and app grid

@@ -134,6 +134,14 @@ Loaded by `gtkiccup.core`, which is what registers the `:list-view` tag.
 | --- | --- |
 | `(list-state lv)` | The state behind a live `:list-view` widget, for tests and a REPL: `{:items .. :row .. :rows {list-item-address {:li .. :host .. :tree ..}}}` -- `:rows` holds one entry per row widget GTK keeps. |
 
+## gtkiccup.menu-button
+
+Loaded by `gtkiccup.core`; it adds the `:popover` prop to `:menu-button`.
+
+| | |
+| --- | --- |
+| `(popover-tree button)` | The tree snapshot of the popover a live `:menu-button` built from its `:popover` prop, for tests and a REPL; nil until the first press. It is not part of the window's own tree. |
+
 ## gtkiccup.widgets
 
 What `gtkiccup.core` re-exports (`current`, `last-error`, `widgets`, `signals`,

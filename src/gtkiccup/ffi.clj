@@ -320,6 +320,10 @@
 (defcfn menu-button-set-child "gtk_menu_button_set_child" [:pointer :pointer] :void)
 (defcfn menu-button-set-popover "gtk_menu_button_set_popover" [:pointer :pointer] :void)
 (defcfn menu-button-get-popover "gtk_menu_button_get_popover" [:pointer] :pointer)
+;; (button, func, user data, the user data's destroy-notify): func is called on
+;; each press, before the popover opens (gtkiccup.menu-button)
+(defcfn menu-button-set-create-popup-func "gtk_menu_button_set_create_popup_func"
+  [:pointer :pointer :pointer :pointer] :void)
 (defcfn menu-button-popdown "gtk_menu_button_popdown" [:pointer] :void)
 (defcfn popover-get-type "gtk_popover_get_type" [] :long)
 (defcfn popover-new "gtk_popover_new" [] :pointer)

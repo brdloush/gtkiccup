@@ -126,7 +126,7 @@
   [w]
   (= "GtkTextView" (g/type-name-from-instance w)))
 
-(defn- popover?
+(defn popover?
   "Any GtkPopover subclass, not just GtkPopover itself: a GtkEmojiChooser is one."
   [w]
   (= 1 (g/type-check-instance-is-a w (g/popover-get-type))))
@@ -1373,7 +1373,8 @@
    ;; an :emoji-chooser) becomes the popover it opens; any other child is the
    ;; button's content. Set as content, a popover drew nothing, hid the icon,
    ;; and left nothing to open. With no popover the button is inert, which is
-   ;; what a visual mock wants.
+   ;; what a visual mock wants. The :popover prop (a popover built on the first
+   ;; press) is added by gtkiccup.menu-button.
    :menu-button {:text-prop :label
                  :ctor   (fn [p] (menu-button-props! (g/menu-button-new) p))
                  :apply  (fn [w p changed]

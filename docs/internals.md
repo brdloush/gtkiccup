@@ -1,21 +1,23 @@
 # How it works
 
-Ten namespaces. Six do the work -- `ffi`, `ratom`, `widgets`, `hiccup`,
+Twelve namespaces. Six do the work -- `ffi`, `ratom`, `widgets`, `hiccup`,
 `renderer`, `core` -- `refs` keeps the widget names a hiccup tree cannot carry,
-`alias` holds the late-bound components, and two are optional: `dev` (development conveniences, never required by a
+`alias` holds the late-bound components, `list-view` and `menu-button` render
+roots of their own, and two are optional: `dev` (development conveniences, never required by a
 running app) and `adw` (libadwaita, which core does not know exists).
 
 | File | Lines | Job |
 | --- | --- | --- |
-| `src/gtkiccup/ffi.clj` | 882 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
+| `src/gtkiccup/ffi.clj` | 906 | `defcfn` bindings for the GTK4/GObject symbols the library uses, opened on first call |
 | `src/gtkiccup/ratom.clj` | 25 | reactive atom: a normal atom whose watch marks the UI dirty |
-| `src/gtkiccup/widgets.clj` | 2071 | the tag and signal tables, and the props every widget takes |
+| `src/gtkiccup/widgets.clj` | 2072 | the tag and signal tables, and the props every widget takes |
 | `src/gtkiccup/hiccup.clj` | 426 | validation, text children, splicing, and the translation into Replicant's hiccup |
 | `src/gtkiccup/renderer.clj` | 415 | Replicant's `IRender` protocol, for GTK |
-| `src/gtkiccup/core.clj` | 369 | the window, the main loop, the GTK thread, the public API |
+| `src/gtkiccup/core.clj` | 371 | the window, the main loop, the GTK thread, the public API |
 | `src/gtkiccup/refs.clj` | 141 | named widget references, kept live by the renderer |
 | `src/gtkiccup/alias.clj` | 139 | late-bound aliases: components as a namespaced keyword plus plain-data attrs, expanded only when the node (attrs or children) changes |
 | `src/gtkiccup/list_view.clj` | 203 | the `:list-view` tag: a virtualized list whose rows are hiccup, each reconciled as a root of its own |
+| `src/gtkiccup/menu_button.clj` | 131 | the `:popover` prop of `:menu-button`: a popover built on the first press, as a root of its own |
 | `src/gtkiccup/dev.clj` | 264 | dev-only: var watches, auto-refresh, file watching, screenshots |
 | `src/gtkiccup/adw.clj` | 737 | optional: libadwaita bindings and 22 tags, 20 of them new -- its `:bin` and `:clamp` replace the core tags of the same name, for 76 tags in total. Core does not know it exists |
 
@@ -56,6 +58,22 @@ When `:items` changes but keeps its count, the list renders again only the
 row widgets whose item changed (same widgets: focus and hover stay); a row
 bound later reads the new items anyway. Items added at the end are appended
 to the model; any other change replaces the model's range.
+
+## :menu-button's :popover: a root on demand
+
+The `:popover` prop is hiccup that is not walked with the tree: it travels as a
+value, so an unchanged one costs one `=`. `gtk_menu_button_set_create_popup_func`
+makes GTK call us on each press, before it opens the popover; the first call
+reconciles the hiccup into the button, with a root spec whose one operation is
+`gtk_menu_button_set_popover`. Like a `:list-view` row, it is a root of its own
+and keeps the outer render's `:alias-data`.
+
+All buttons share one press callback and one destroy-notify, told apart by the
+button's address, so a menu that nobody opens has no callback of its own. GTK
+calls the destroy-notify while it disposes the button, after it has dropped the
+popover: the teardown then releases our widgets and refs, and leaves the button
+alone. A button whose popover is open when it is removed lives on until GTK has
+closed the popover, and so do the refs in it.
 
 ## Nothing native at load
 
