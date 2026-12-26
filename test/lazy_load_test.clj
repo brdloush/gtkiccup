@@ -31,12 +31,24 @@
 ;; --- 2. the first call opens the libraries, and the binding works ----------
 (def gtk-libraries @(resolve 'gtkiccup.ffi/gtk-libraries))
 (def type-from-name @(resolve 'gtkiccup.ffi/type-from-name))
-(def gobject (type-from-name "GObject"))
+(def searched (atom []))
+(def system-library ffi/load-system-library)
+(def gobject
+  (with-redefs [ffi/load-system-library (fn [n] (swap! searched conj n) (system-library n))]
+    (type-from-name "GObject")))
 (println "2) g_type_from_name(\"GObject\") =" gobject
          "| libraries opened:" (realized? gtk-libraries))
 (assert (pos? gobject))
 (assert (realized? gtk-libraries))
 (assert (= 4 (count @gtk-libraries)))
+;; Linux: each by its exact name; the search lists whole library directories
+(when (= "Linux" (System/getProperty "os.name"))
+  (println "   opened as" (mapv :path @gtk-libraries) "| searched for:" @searched)
+  (assert (= ["libgtk-4.so.1" "libgobject-2.0.so.0" "libglib-2.0.so.0" "libpango-1.0.so.0"]
+             (mapv :path @gtk-libraries)))
+  (assert (empty? @searched))
+  ;; an ABI version that is not there falls back to the search
+  (assert (re-find #"libgtk-4\.so" (:path ((resolve 'gtkiccup.ffi/load-gtk-library) "gtk-4" 999)))))
 
 ;; --- 3. an adw binding opens libadwaita on its first call ------------------
 (def adw-major @(resolve 'gtkiccup.adw/get-major))

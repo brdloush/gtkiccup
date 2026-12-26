@@ -9,14 +9,25 @@
    (an address from the build machine would end up in the image)."
   (:require [babashka.ffi :as ffi]))
 
+(defn- open-exact
+  "Opens the library file `file`, or answers nil when there is none."
+  [file]
+  (try (ffi/load-library file) (catch Exception _ nil)))
+
 (defn load-gtk-library
-  "Loads a GNOME library by its short name, e.g. \"gtk-4\". Windows DLLs carry
-   the ABI version in the name, which load-system-library does not try:
-   gtk-4-1.dll from gvsbuild, libgtk-4-1.dll from MSYS2. abi is that suffix."
+  "Loads a GNOME library by its short name and ABI version, e.g. \"gtk-4\" 1.
+   Windows DLLs carry the version in the name, which load-system-library does
+   not try: gtk-4-1.dll from gvsbuild, libgtk-4-1.dll from MSYS2. On Linux the
+   exact file, libgtk-4.so.1, is tried first: libgtk-4.so exists only with the
+   developer packages, and without it load-system-library lists whole library
+   directories (thousands of files) to find the same file. It stays the
+   fallback, for another version or an unusual place."
   [short abi]
-  (if (.startsWith (System/getProperty "os.name") "Windows")
-    (ffi/load-library [(str short "-" abi ".dll") (str "lib" short "-" abi ".dll")])
-    (ffi/load-system-library short)))
+  (let [os (System/getProperty "os.name")]
+    (or (when (= "Linux" os) (open-exact (str "lib" short ".so." abi)))
+        (if (.startsWith os "Windows")
+          (ffi/load-library [(str short "-" abi ".dll") (str "lib" short "-" abi ".dll")])
+          (ffi/load-system-library short)))))
 
 (def gtk-libraries
   "The libraries the bindings below come from, opened on the first call of any

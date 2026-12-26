@@ -69,6 +69,10 @@ environment variable. Each happens on first use instead:
   `run`. The symbol is then looked up in the library that holds it, which is
   what Windows needs (it searches only the DLL you name). `gtkiccup.adw` does
   the same with its own delay, GTK's libraries plus libadwaita and GIO.
+- On Linux `load-gtk-library` opens the exact file (`libgtk-4.so.1`) first.
+  Without the developer packages there is no `libgtk-4.so`, and babashka.ffi
+  then lists whole library directories to find it: ~8 ms of a native app's
+  start for GTK and libadwaita together. That search is the fallback.
 - `adw_init`: `adw/initialized` is a delay, derefed by the adw window, the
   application and every adw spec's `:ctor`.
 - The kept C callbacks (`free-notify`, `destroy-notify`, the about dialog's
