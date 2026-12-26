@@ -62,8 +62,8 @@ to the model; any other change replaces the model's range.
 Requiring gtkiccup opens no library, makes no C callback and reads no
 environment variable. Each happens on first use instead:
 
-- The bindings: `gtkiccup.ffi/defcfn` is babashka.ffi's `defcfn` with a
-  `:library` fn. babashka.ffi resolves `:library` on the binding's first call,
+- The bindings: `gtkiccup.ffi/defcfn` makes a babashka.ffi `cfn` with a
+  library fn. babashka.ffi resolves `:library` on the binding's first call,
   and the fn derefs `gtk-libraries`, a delay that opens all four libraries. So
   the first call of any binding opens them all -- in practice `gtk_init` in
   `run`. The symbol is then looked up in the library that holds it, which is
@@ -82,10 +82,13 @@ environment variable. Each happens on first use instead:
   expands to a fn that makes it on the first call. In a native image,
   babashka.ffi prepares a libffi binding (every shape it has no trampoline
   for) the moment the binding is made, and libffi cannot be called while the
-  image is built. Under babashka the macro expands to plain `ffi/defcfn` as
-  before: bb never builds an image of this code, and an interpreted wrapper
+  image is built. Under babashka the macro expands to a plain def of
+  `bind`, which calls `ffi/cfn`: bb never builds an image of this code, and an interpreted wrapper
   would cost a call frame on every GTK call. `lazy-cfn` is the same rule for
   an app's own bindings.
+- That expansion is a `list`, not `ffi/defcfn`: babashka interprets the macros once per
+  binding, and with over 400 of them `ffi/defcfn` made the namespace take ~18 ms and
+  21 MB of garbage to load, against ~11 ms and 12 MB.
 
 The reason is GraalVM `native-image`: it runs namespace loading at build time
 and stores the result in the image. A library opened then, or a callback made

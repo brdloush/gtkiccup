@@ -176,6 +176,7 @@ so an app built on gtkiccup can be a GraalVM native image.
 | `(load-gtk-library short abi)` | Opens one GNOME library by its short name; on Windows it tries `<short>-<abi>.dll` and `lib<short>-<abi>.dll`. |
 | `(defcfn name sym argtypes rettype)` | babashka.ffi's plain `defcfn`, bound to `gtk-libraries`: opened on first call. Compiled on the JVM (and so in a native image), the binding itself is also made on its first call, behind a fn of the C function's arity. |
 | `(defcfn-in libs name sym argtypes rettype)` | The same for another delay of libraries -- `gtkiccup.adw` binds libadwaita this way. |
+| `(bind libs sym argtypes rettype)` | The function behind `defcfn-in` in babashka: `babashka.ffi/cfn`, with the library that holds `sym` looked up in `libs` on the first call. |
 | `(lazy-cfn lib sym argtypes rettype)` | `babashka.ffi/cfn` made on its first call: the way to bind a C function in code that a native image may initialize at build time. In babashka it is `ffi/cfn` itself. |
 | `(texture-file path)` | A new `GdkTexture` reference for the image file at `path` (nil when it is missing or does not decode); the caller owns the reference. Inside a render pass each path is decoded once, and later calls share that texture. A reconcile run inside another (a `:list-view` row bound during the page's render) is part of the outer pass. |
 | `*pass-textures*` | The dynamic var `reconcile` binds to that pass's table (a volatile map, path to texture). Nil outside a render. |

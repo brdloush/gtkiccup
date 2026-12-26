@@ -72,27 +72,36 @@
     (let [f (delay (ffi/cfn lib sym argtypes rettype))]
       (fn [& args] (apply @f args)))))
 
+(defn bind
+  "A C function binding whose library is looked up on its first call. What
+   defcfn-in expands to in babashka."
+  [libs sym argtypes rettype]
+  (ffi/cfn (fn [] (library-holding libs sym)) sym argtypes rettype))
+
 (defmacro defcfn-in
   "babashka.ffi/defcfn bound lazily to `libs`, a delay of library maps: the
    libraries open on the binding's first call, not when it is defined
    (babashka.ffi resolves :library on the first call too). The symbol is
    looked up in the library that holds it.
 
-   Expanded in babashka, it is ffi/defcfn. Compiled on the JVM, the binding
+   Expanded in babashka, it is a plain def of `bind`: this namespace has over
+   400 bindings, and ffi/defcfn's own macro would double its load time there
+   (~18 against ~11 ms). Compiled on the JVM, the binding
    itself is made on the first call too (see lazy-cfn), behind a fn of the
    C function's own arity."
   [libs name sym argtypes rettype]
-  (let [lib `(fn [] (library-holding ~libs ~sym))]
-    (if (System/getProperty "babashka.version")
-      `(ffi/defcfn ~name {:library ~lib} ~sym ~argtypes ~rettype)
-      (let [[fixed variadic] (split-with #(not= :& %) argtypes)
-            params (vec (repeatedly (count fixed) #(gensym "arg")))
-            binding (gensym "binding")]
-        `(let [~binding (delay (ffi/cfn ~lib ~sym ~argtypes ~rettype))]
-           (defn ~name
-             ~(if (seq variadic)
-                `([~@params & more#] (apply @~binding ~@params more#))
-                `([~@params] (@~binding ~@params)))))))))
+  (if (System/getProperty "babashka.version")
+    ;; `list`, not a syntax quote: babashka interprets this for each binding
+    (list 'def name (list `bind libs sym argtypes rettype))
+    (let [lib `(fn [] (library-holding ~libs ~sym))
+          [fixed variadic] (split-with #(not= :& %) argtypes)
+          params (vec (repeatedly (count fixed) #(gensym "arg")))
+          binding (gensym "binding")]
+      `(let [~binding (delay (ffi/cfn ~lib ~sym ~argtypes ~rettype))]
+         (defn ~name
+           ~(if (seq variadic)
+              `([~@params & more#] (apply @~binding ~@params more#))
+              `([~@params] (@~binding ~@params))))))))
 
 (defmacro defcfn
   "A binding to a symbol in gtk-libraries: babashka.ffi/defcfn's plain form
