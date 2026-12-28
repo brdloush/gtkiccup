@@ -934,3 +934,47 @@
 
 (defn ->gbool [x] (if x 1 0))
 (defn <-gbool [x] (not (zero? x)))
+
+;; -- whole letters ------------------------------------------------------------
+(defcfn settings-get-default "gtk_settings_get_default" [] :pointer)
+(defcfn settings-get-type "gtk_settings_get_type" [] :long)
+(defcfn type-class-peek "g_type_class_peek" [:long] :pointer)
+(defcfn class-find-property "g_object_class_find_property" [:pointer :string] :pointer)
+;; variadic in C, and each pair ends the list: (set obj name value null)
+(defcfn object-set-int "g_object_set" [:pointer :string :& :int :pointer] :void)
+(defcfn object-get-out "g_object_get" [:pointer :string :& :pointer :pointer] :void)
+
+(defn object-get-int
+  "An int, boolean or enum property of a GObject, as a number."
+  [object property]
+  (with-open [arena (ffi/confined-arena)]
+    (let [out (ffi/alloc arena 4)]
+      (object-get-out object property out ffi/null)
+      (ffi/read out :int 0))))
+
+(defn draw-whole-letters!
+  "Keeps GTK from cutting the top row of pixels off flat letters (E, T, D).
+
+   GTK 4.22 does that on a 2x screen at some font sizes, 13 and 28 px in
+   Adwaita Sans among them: it hints the letter, which can make it a row taller,
+   but measures it unhinted and keeps room for that. So nothing is hinted here,
+   neither the letters nor their measures. Text keeps its width (hinted measures
+   would change it) and its edges get a little softer.
+
+   GTK listens to these settings only in its manual font rendering, so this
+   switches to it. A manual rendering that is already on is somebody's choice and
+   stays as it is. Does nothing on a GTK without the setting, or with no display.
+
+   Call it on the GTK thread after gtk-init and before the first text, so that no
+   font is looked up twice. `gtkiccup.core/run` does, unless told not to."
+  []
+  (let [settings (settings-get-default)]
+    (when-not (or (null? settings)
+                  (null? (class-find-property (type-class-peek (settings-get-type))
+                                              "gtk-font-rendering"))
+                  ;; GTK_FONT_RENDERING_MANUAL
+                  (= 1 (object-get-int settings "gtk-font-rendering")))
+      (object-set-int settings "gtk-font-rendering" 1 ffi/null)
+      (object-set-int settings "gtk-hint-font-metrics" 0 ffi/null)
+      (object-set-int settings "gtk-xft-hinting" 0 ffi/null)
+      (object-set-string settings "gtk-xft-hintstyle" "hintnone" ffi/null))))

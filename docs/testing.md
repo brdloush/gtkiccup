@@ -21,7 +21,7 @@ scripts/headless bb test/keyed_test.clj   # one file, headless
 ```
 
 Both tasks run the same files. A failing file does not stop the run: the
-runner collects the failures and ends with either `SUITE OK files=51` or
+runner collects the failures and ends with either `SUITE OK files=52` or
 `SUITE FAILED n of 50 -- [...]` and exit 1. `bb.edn`'s `tests-direct` task
 holds the file list; `test` is that task wrapped in `scripts/headless`. A new
 test file that is not in that list silently never runs.
@@ -109,6 +109,7 @@ windows on the desktop: those windows are meant to be seen.
 | `input_test.clj` | keys arrive as names with modifiers; the return value decides whether the event stops; a throwing handler is contained and reports "not handled"; ordinary signals still work |
 | `mouse_test.clj` | `:on-mouse-press` is a click gesture on the widget itself, in the bubble phase, and hands over a map; `:on-mouse-press-capture` is the same in the capture phase, and hears a press over a text entry, which the first does not. In the headless cage a real virtual mouse (`scripts/wl_pointer.clj`) then presses: left, middle, right, back and forward are 1, 2, 3, 8 and 9, the inner widget hears it first, a left press on a button reaches the row around it too, and the gesture goes with its widget. `bb tests-direct` skips the virtual mouse: it would click on your desktop |
 | `desktop_calls_test.clj` | `copy-text!` text comes back through a real paste, twice, non-ASCII included; `open-uri!` hands the exact uri to the app registered for its scheme, a fake one in a temp `XDG_DATA_HOME`, and a scheme nobody handles harms nothing. Never your browser |
+| `whole_letters_test.clj` | `run`'s `:whole-letters`: by default the top bar of a 13 px E is as thick as its bottom bar, read from a 2x screenshot's pixels; `false` leaves GTK's font settings alone; a manual font rendering that is already on stays as it is |
 | `motion_test.clj` | changing `:page` really animates rather than jumping, `:animate false` jumps, an unrelated re-render does not re-animate, a `:revealer` really opens and closes, `nth-child` stops at the end of the sibling chain, and a carousel built with a starting `:page` is on that page once the window has a size |
 | `deckmd_test.clj` | markdown to slides, Pango escaping (including an injection attempt), and every key-to-action transition |
 | `desktop_test.clj` | the `.desktop` entry has every key a compositor needs, install/uninstall/re-install are exact and reversible, and a missing `icons/` fails loudly rather than writing half an install. Writes into a temp `XDG_DATA_HOME`, never the real one |

@@ -266,6 +266,10 @@
    which is the only way to get an icon in GNOME's switcher. `:app-name` is the
    human-readable name shown beside it.
 
+   `:whole-letters` (true) turns font hinting off, because GTK 4.22 cuts the top
+   off some letters with it on a 2x screen (see gtkiccup.ffi/draw-whole-letters!).
+   false leaves GTK's font rendering as it is.
+
    Blocks. At the REPL, start it on its own thread so the prompt stays free:
 
      (def app-thread (future (ui/run (app) :title \"todo\")))
@@ -273,15 +277,16 @@
    Every GTK call then happens on that thread, which is what GTK requires.
    `refresh!` and `swap!` from the REPL only set a flag, so they are safe."
   [component & {:keys [title width height window css on-ready on-render on-layout
-                       app-id app-name alias-data]
+                       app-id app-name alias-data whole-letters]
                 :or   {title "babashka + gtk4" width 360 height 200
-                       window default-window}}]
+                       window default-window whole-letters true}}]
   ;; Identity first: GTK derives the Wayland app_id from prgname when it creates
   ;; the surface, and a compositor matches that against a .desktop file. Setting
   ;; it later has no effect.
   (when app-id (g/set-prgname app-id))
   (when app-name (g/set-application-name app-name))
   (g/gtk-init)
+  (when whole-letters (g/draw-whole-letters!))
   ;; before anything is built, so no widget is ever seen without its style
   (when css (load-css! css))
   (let [root      (root-spec window)
