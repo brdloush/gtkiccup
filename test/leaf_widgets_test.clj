@@ -108,7 +108,9 @@
 
 (println "5) :on-change-value fires with the value the user moved to")
 (reset! seen [])
-(emit sc "change-value" 1 33.0)
+;; change-value answers a gboolean, so the emit needs an address to write it to:
+;; without one C takes whatever is in the register, and bb 1.13.233 crashed
+(emit sc "change-value" 1 33.0 (ffi/alloc (ffi/global-arena) 4))
 (assert (seq @seen) "no change-value reached the handler")
 (assert (< (Math/abs (- (first @seen) 33.0)) 1e-6) (str "handler saw " (first @seen)))
 (println "   -> handler saw" (first @seen))
