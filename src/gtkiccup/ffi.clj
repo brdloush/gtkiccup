@@ -57,6 +57,36 @@
   ;; native image made from it) never has the property.
   (some? (System/getProperty "babashka.version")))
 
+;; Windows finds a symbol only in the DLL that holds it. Linux and macOS also look
+;; in the libraries that DLL pulled in, so there `lib` is always good enough.
+(def ^:private windows?
+  (delay (.startsWith (System/getProperty "os.name") "Windows")))
+
+(def ^:private windows-libraries
+  (delay (into @gtk-libraries
+               (map (fn [[short abi]] (load-gtk-library short abi)))
+               [["gio-2.0" 0] ["gdk_pixbuf-2.0" 0] ["pangocairo-1.0" 0]])))
+
+;; gdk-pixbuf's DLL exports these under another name; its C header renames them.
+(def ^:private windows-names
+  (into {} (map (fn [s] [s (str s "_utf8")]))
+        ["gdk_pixbuf_new_from_file" "gdk_pixbuf_new_from_file_at_size"
+         "gdk_pixbuf_new_from_file_at_scale" "gdk_pixbuf_save" "gdk_pixbuf_savev"]))
+
+(defn- exported [sym] (if @windows? (get windows-names sym sym) sym))
+
+(defn- holding
+  "`lib` as ffi/cfn takes it. On Windows, a fn that answers the library that
+   holds `sym`: `lib` itself when it does, else one of windows-libraries."
+  [lib sym]
+  (if (and lib @windows?)
+    (fn []
+      (let [l (cond (delay? lib) @lib (map? lib) lib (ifn? lib) (lib) :else lib)]
+        (if (ffi/find-symbol l sym)
+          l
+          (or (some #(when (ffi/find-symbol % sym) %) @windows-libraries) l))))
+    lib))
+
 (defn lazy-cfn
   "babashka.ffi/cfn, but the binding itself is made on its first call.
 
@@ -68,8 +98,8 @@
    the running app, this is ffi/cfn itself: no wrapper on every call."
   [lib sym argtypes rettype]
   (if in-babashka?
-    (ffi/cfn lib sym argtypes rettype)
-    (let [f (delay (ffi/cfn lib sym argtypes rettype))]
+    (let [sym (exported sym)] (ffi/cfn (holding lib sym) sym argtypes rettype))
+    (let [f (delay (let [sym (exported sym)] (ffi/cfn (holding lib sym) sym argtypes rettype)))]
       (fn [& args] (apply @f args)))))
 
 (defn bind
