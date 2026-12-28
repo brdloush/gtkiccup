@@ -108,7 +108,7 @@ is.
 | `gtkiccup.dev/screenshot!` | **yes** -- it marshals to the GTK thread itself |
 | any other widget call, raw `gtkiccup.ffi/*` bindings included | **no** -- hand it over with `ui/later!` or `ui/on-gtk-thread!` |
 
-`ui/later!` queues a fn on the GTK thread (through `g_idle_add`) and returns at
+`ui/later!` queues a fn on the GTK thread (through `g_idle_add_full`) and returns at
 once; `ui/on-gtk-thread!` runs it there and waits for its value:
 
 ```clojure

@@ -120,6 +120,13 @@
   []
   (= (:thread @current) (.getId (Thread/currentThread))))
 
+(def ^:private redraw-priority
+  "GDK_PRIORITY_REDRAW, the priority GTK draws at. Plain g_idle_add is lower
+   (200): it runs only when there is nothing to draw, so on a slow screen an
+   endless animation held it back for good. At the same priority GLib gives
+   both a turn."
+  120)
+
 (defn later!
   "Runs f on the GTK main-loop thread, soon. Safe to call from any thread.
 
@@ -127,7 +134,7 @@
    work wherever you like, then hand the widget calls back here."
   [f]
   (swap! gtk-queue conj f)
-  (g/idle-add @drain-cb nil)
+  (g/idle-add-full redraw-priority @drain-cb nil nil)
   nil)
 
 (defn on-gtk-thread!

@@ -143,10 +143,10 @@
 ;; -- lifecycle / main loop ---------------------------------------------------
 (defcfn gtk-init "gtk_init" [] :void)
 (defcfn main-iteration "g_main_context_iteration" [:pointer :int] :int)
-;; Only idle-add: every deferred call the library makes is one-shot, and a
+;; Only idle-add-full: every deferred call the library makes is one-shot, and a
 ;; timeout would need a public "run f again in n ms" on top, which does not
 ;; exist. g_timeout_add was here without a caller for a while and is gone.
-(defcfn idle-add "g_idle_add" [:pointer :pointer] :int)
+(defcfn idle-add-full "g_idle_add_full" [:int :pointer :pointer :pointer] :int)
 
 ;; -- object lifetime ---------------------------------------------------------
 ;; A widget is floating until a container sinks it, and a container drops it

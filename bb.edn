@@ -65,7 +65,7 @@
   ;; your desktop and nothing steals focus. tests-direct owns the file list;
   ;; `test` is just it, wrapped. The examples and dev always run on the
   ;; desktop: those windows are meant to be seen. (`shot` is headless too.)
-  test    {:doc "Run all 52 test files against real GTK, inside a private headless cage (no window, no focus steal). For your own display: bb tests-direct."
+  test    {:doc "Run all 53 test files against real GTK, inside a private headless cage (no window, no focus steal). For your own display: bb tests-direct."
            :requires ([babashka.process])
            :task (babashka.process/exec "scripts/headless" "bb" "tests-direct")}
 
@@ -82,6 +82,7 @@
                          "test/repl_reload_test.clj"
                          "test/dev_test.clj"
                          "test/error_recovery_test.clj"
+                         "test/later_busy_test.clj"
                          "test/text_children_test.clj"
                          "test/splice_test.clj"
                          "test/props_test.clj"

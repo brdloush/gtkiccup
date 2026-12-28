@@ -70,6 +70,7 @@ windows on the desktop: those windows are meant to be seen.
 | `lazy_load_test.clj` | every namespace loads while `load-library`, `load-system-library` and `callback` throw, so loading does nothing native (what a GraalVM native image needs); the first binding call opens the GTK libraries, an adw binding opens libadwaita, `adw_init` waits for first use, and the memo budget reads `GTKICCUP_MEMO_BUDGET_KB` on first use. No window |
 | `text_children_test.clj` | text children fold into the text prop; the four refusals |
 | `error_recovery_test.clj` | a bad view and a throwing handler leave the loop alive, and it recovers |
+| `later_busy_test.clj` | `later!` still runs while GTK always has something to draw, and the two take turns |
 | `repl_reload_test.clj` | redefine a view, `refresh!`, see it on screen |
 | `dev_test.clj` | all four `gtkiccup.dev` mechanisms against a live window |
 | `extension_test.clj` | the extension points: registration, child props on `:append`, a pluggable window, `load-css!`, `:on-ready` firing exactly once, `:app-id`, `g_setenv` round-tripping, and `:on-layout` seeing a real height on the first frame (where `:on-render` reads zero) and not running in a loop while nothing paints -- the window still gets 0-15 frames a second here from the desktop around it, so the bound rules out a repaint loop rather than counting to zero, and `:css` styling a label that the first `:on-render` already measured |
